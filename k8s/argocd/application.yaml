@@ -1,0 +1,34 @@
+# Example ArgoCD Application that deploys the chart from this repository.
+# Adjust repoURL / targetRevision to match your fork, then:
+#   kubectl apply -n argocd -f k8s/argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: xiaozhi-esp32-server
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/claytonsilva/xiaozhi-esp32-server.git
+    targetRevision: main
+    path: k8s/chart
+    helm:
+      # Override chart values here, or point at a values file in the repo.
+      values: |
+        global:
+          timezone: Asia/Shanghai
+        # mysql:
+        #   auth:
+        #     existingSecret: xiaozhi-mysql-credentials
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: xiaozhi
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

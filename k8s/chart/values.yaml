@@ -1,0 +1,167 @@
+# Default values for the xiaozhi-esp32-server chart.
+# This is a YAML-formatted file. Values here mirror docker-compose_all.yml
+# and are the single place you override things from ArgoCD.
+
+# -- Global settings shared across all components.
+global:
+  # -- Timezone injected as TZ env var into every container.
+  timezone: Asia/Shanghai
+  # -- Image pull secrets used by every component (list of {name: ...}).
+  imagePullSecrets: []
+
+# ---------------------------------------------------------------------------
+# xiaozhi-esp32-server — the Python WS/vision server (independent Deployment)
+# ---------------------------------------------------------------------------
+server:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server
+    tag: server_latest
+    pullPolicy: IfNotPresent
+  # -- Extra environment variables (list of k8s env entries).
+  extraEnv: []
+  service:
+    type: ClusterIP
+    # WS server port.
+    wsPort: 8000
+    # HTTP port (vision analysis / simple OTA interface).
+    httpPort: 8003
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  # -- seccomp:unconfined from compose maps to an unconfined seccomp profile.
+  securityContext:
+    seccompProfile:
+      type: Unconfined
+  # -- Config directory (/opt/xiaozhi-esp32-server/data) persistence.
+  persistence:
+    data:
+      enabled: true
+      storageClassName: ""
+      accessModes:
+        - ReadWriteOnce
+      size: 2Gi
+      # -- Use an existing claim instead of creating one.
+      existingClaim: ""
+  # -- SenseVoiceSmall model file mount. The model.pt is large and must be
+  #    supplied out-of-band (initContainer/download, baked image, or a
+  #    pre-populated PVC). Set enabled=false to skip the mount.
+  model:
+    enabled: true
+    mountPath: /opt/xiaozhi-esp32-server/models/SenseVoiceSmall
+    persistence:
+      storageClassName: ""
+      accessModes:
+        - ReadWriteOnce
+      size: 2Gi
+      existingClaim: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# xiaozhi-esp32-server-web — manager-api + manager-web (independent Deployment)
+# ---------------------------------------------------------------------------
+web:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.nju.edu.cn/xinnan-tech/xiaozhi-esp32-server
+    tag: web_latest
+    pullPolicy: IfNotPresent
+  extraEnv: []
+  # -- Shared MCP base URL; defaults to the in-cluster server service.
+  sharedMcpBaseUrl: ""
+  service:
+    type: ClusterIP
+    # Control console (智控台) port.
+    port: 8002
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # -- /uploadfile persistence.
+  persistence:
+    enabled: true
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    existingClaim: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# MySQL — StatefulSet + PVC via volumeClaimTemplates
+# ---------------------------------------------------------------------------
+mysql:
+  enabled: true
+  image:
+    repository: mysql
+    tag: "8.4"
+    pullPolicy: IfNotPresent
+  auth:
+    rootPassword: "123456"
+    database: xiaozhi_esp32_server
+    # -- Reference an existing secret (keys: mysql-root-password) instead
+    #    of auth.rootPassword above.
+    existingSecret: ""
+  initArgs: "--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci"
+  service:
+    port: 3306
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  persistence:
+    enabled: true
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# Redis — Deployment (ephemeral by default, cache only)
+# ---------------------------------------------------------------------------
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: "8.0"
+    pullPolicy: IfNotPresent
+  # -- Optional AUTH password (empty = no auth, matches compose).
+  password: ""
+  service:
+    port: 6379
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  # -- Optional persistence for Redis (compose had none).
+  persistence:
+    enabled: false
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

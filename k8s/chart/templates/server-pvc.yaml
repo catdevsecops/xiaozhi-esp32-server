@@ -1,0 +1,37 @@
+{{- if and .Values.server.enabled .Values.server.persistence.data.enabled (not .Values.server.persistence.data.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "xiaozhi.componentName" (dict "ctx" . "component" "server-data") }}
+  labels:
+    {{- include "xiaozhi.labels" . | nindent 4 }}
+    {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "server") | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.server.persistence.data.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.server.persistence.data.size }}
+  {{- if .Values.server.persistence.data.storageClassName }}
+  storageClassName: {{ .Values.server.persistence.data.storageClassName }}
+  {{- end }}
+{{- end }}
+{{- if and .Values.server.enabled .Values.server.model.enabled (not .Values.server.model.persistence.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "xiaozhi.componentName" (dict "ctx" . "component" "server-model") }}
+  labels:
+    {{- include "xiaozhi.labels" . | nindent 4 }}
+    {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "server") | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.server.model.persistence.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.server.model.persistence.size }}
+  {{- if .Values.server.model.persistence.storageClassName }}
+  storageClassName: {{ .Values.server.model.persistence.storageClassName }}
+  {{- end }}
+{{- end }}

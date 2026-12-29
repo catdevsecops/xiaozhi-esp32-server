@@ -1,0 +1,19 @@
+apiVersion: v2
+name: xiaozhi-esp32-server
+description: Helm chart for the xiaozhi-esp32-server stack (server, web/manager-api, MySQL, Redis)
+type: application
+# Chart version. Bump on any change to the chart itself.
+version: 0.1.0
+# Upstream application version this chart tracks.
+appVersion: "server_latest"
+home: https://github.com/claytonsilva/xiaozhi-esp32-server
+sources:
+  - https://github.com/claytonsilva/xiaozhi-esp32-server
+maintainers:
+  - name: claytonsilva
+    email: clayton@xdevel.com.br
+keywords:
+  - xiaozhi
+  - esp32
+  - voice
+  - assistant

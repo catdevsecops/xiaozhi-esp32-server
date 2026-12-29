@@ -1,0 +1,25 @@
+xiaozhi-esp32-server has been deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Components:
+{{- if .Values.server.enabled }}
+  - server (Deployment)  svc: {{ include "xiaozhi.server.serviceName" . }}  ws:{{ .Values.server.service.wsPort }} http:{{ .Values.server.service.httpPort }}
+{{- end }}
+{{- if .Values.web.enabled }}
+  - web    (Deployment)  svc: {{ include "xiaozhi.web.serviceName" . }}  console:{{ .Values.web.service.port }}
+{{- end }}
+{{- if .Values.mysql.enabled }}
+  - mysql  (StatefulSet) svc: {{ include "xiaozhi.mysql.serviceName" . }}  port:{{ .Values.mysql.service.port }}
+{{- end }}
+{{- if .Values.redis.enabled }}
+  - redis  (Deployment)  svc: {{ include "xiaozhi.redis.serviceName" . }}  port:{{ .Values.redis.service.port }}
+{{- end }}
+
+Reach the control console (智控台):
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "xiaozhi.web.serviceName" . }} {{ .Values.web.service.port }}:{{ .Values.web.service.port }}
+  open http://127.0.0.1:{{ .Values.web.service.port }}
+
+{{- if .Values.server.model.enabled }}
+
+NOTE: the SenseVoiceSmall model file must be present on the server-model PVC
+at {{ .Values.server.model.mountPath }}/model.pt before the server is usable.
+{{- end }}

@@ -1,0 +1,79 @@
+{{- if .Values.server.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "xiaozhi.componentName" (dict "ctx" . "component" "server") }}
+  labels:
+    {{- include "xiaozhi.labels" . | nindent 4 }}
+    {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "server") | nindent 4 }}
+spec:
+  # Single replica: the server mounts RWO volumes and holds WS state.
+  replicas: {{ .Values.server.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "xiaozhi.labels" . | nindent 8 }}
+        {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "server") | nindent 8 }}
+    spec:
+      {{- include "xiaozhi.imagePullSecrets" . | nindent 6 }}
+      {{- with .Values.server.securityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+          imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+          ports:
+            - name: ws
+              containerPort: {{ .Values.server.service.wsPort }}
+            - name: http
+              containerPort: {{ .Values.server.service.httpPort }}
+          env:
+            - name: TZ
+              value: {{ .Values.global.timezone | quote }}
+            {{- with .Values.server.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.server.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            {{- if .Values.server.persistence.data.enabled }}
+            - name: data
+              mountPath: /opt/xiaozhi-esp32-server/data
+            {{- end }}
+            {{- if .Values.server.model.enabled }}
+            - name: model
+              mountPath: {{ .Values.server.model.mountPath }}
+            {{- end }}
+      volumes:
+        {{- if .Values.server.persistence.data.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.server.persistence.data.existingClaim | default (include "xiaozhi.componentName" (dict "ctx" . "component" "server-data")) }}
+        {{- end }}
+        {{- if .Values.server.model.enabled }}
+        - name: model
+          persistentVolumeClaim:
+            claimName: {{ .Values.server.model.persistence.existingClaim | default (include "xiaozhi.componentName" (dict "ctx" . "component" "server-model")) }}
+        {{- end }}
+      {{- with .Values.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
