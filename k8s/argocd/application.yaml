@@ -11,9 +11,19 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/claytonsilva/xiaozhi-esp32-server.git
-    targetRevision: main
-    path: k8s/chart
+    # --- Primary: pull the published chart from GHCR (OCI) ---
+    # The chart is packaged and pushed to this OCI repo by the release
+    # workflow (.github/workflows/helm-release.yml) on every main merge.
+    # targetRevision is the chart SemVer from Chart.yaml.
+    repoURL: ghcr.io/claytonsilva/charts
+    chart: xiaozhi-server
+    targetRevision: 0.1.0
+    # --- Alternative: track the chart sources straight from git ---
+    # Comment the three OCI lines above and uncomment these to deploy the
+    # in-repo chart without publishing:
+    # repoURL: https://github.com/claytonsilva/xiaozhi-esp32-server.git
+    # targetRevision: main
+    # path: charts/xiaozhi-server
     helm:
       # Override chart values here, or point at a values file in the repo.
       # Never put the MySQL password inline — use existingSecret or External

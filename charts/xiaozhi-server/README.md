@@ -7,7 +7,7 @@ serving as the reference source for a downstream Helm chart.
 ## Layout
 
 ```
-k8s/chart/
+charts/xiaozhi-server/
 ├── Chart.yaml
 ├── values.yaml
 ├── README.md
@@ -22,6 +22,7 @@ k8s/chart/
     ├── mysql-statefulset.yaml      # MySQL (StatefulSet + volumeClaimTemplates)
     ├── mysql-service.yaml          # headless service
     ├── mysql-secret.yaml
+    ├── mysql-externalsecret.yaml   # External Secrets (opt-in)
     ├── redis-deployment.yaml       # Redis (Deployment)
     ├── redis-service.yaml
     ├── redis-pvc.yaml              # optional
@@ -45,13 +46,34 @@ Service DNS names, so no hardcoded hostnames leak from compose.
 ## Usage
 
 ```bash
-# Render / validate locally
-helm lint k8s/chart
-helm template my-xz k8s/chart
+# Render / validate locally (from repo root)
+helm lint charts/xiaozhi-server
+helm template my-xz charts/xiaozhi-server --set mysql.auth.rootPassword=dev
 
-# Install
-helm install my-xz k8s/chart -n xiaozhi --create-namespace
+# Install from local sources
+helm install my-xz charts/xiaozhi-server -n xiaozhi --create-namespace \
+  --set mysql.auth.rootPassword=dev
+
+# Install the published chart from GHCR (OCI)
+helm install my-xz oci://ghcr.io/claytonsilva/charts/xiaozhi-server \
+  --version 0.1.0 -n xiaozhi --create-namespace \
+  --set mysql.auth.existingSecret=xiaozhi-mysql-credentials
 ```
+
+## Publishing (OCI / GHCR)
+
+On every push to `main` that touches `charts/**`, the
+[`helm-release`](../../.github/workflows/helm-release.yml) workflow packages
+this chart and pushes it to:
+
+```
+oci://ghcr.io/claytonsilva/charts/xiaozhi-server:<Chart.yaml version>
+```
+
+**Version contract:** the workflow refuses to overwrite an already-published
+version, so **bump `version:` in `Chart.yaml` on every chart change** — an
+un-bumped push fails fast instead of silently no-op'ing. `version` is the chart
+SemVer; `appVersion` tracks the application image tag family.
 
 ## Key values
 
@@ -115,5 +137,7 @@ missing a required field (store ref, remote key, or password).
 ## ArgoCD
 
 An example `Application` is provided at
-[`../argocd/application.yaml`](../argocd/application.yaml). Point `repoURL` /
-`targetRevision` at your fork and `path` at `k8s/chart`.
+[`../../k8s/argocd/application.yaml`](../../k8s/argocd/application.yaml). It
+defaults to the published OCI chart (`oci://ghcr.io/claytonsilva/charts`,
+`chart: xiaozhi-server`, `targetRevision: <version>`) and includes a commented
+git-sources alternative (`path: charts/xiaozhi-server`).

@@ -1,10 +1,13 @@
 apiVersion: v2
-name: xiaozhi-esp32-server
+# Must match the chart dir and the OCI artifact name (ghcr.io/.../charts/xiaozhi-server).
+name: xiaozhi-server
 description: Helm chart for the xiaozhi-esp32-server stack (server, web/manager-api, MySQL, Redis)
 type: application
-# Chart version. Bump on any change to the chart itself.
+# Chart SemVer. MUST be bumped on every change to the chart — the release
+# workflow publishes ghcr.io/<owner>/charts/xiaozhi-server:<version> and will
+# refuse to overwrite an existing tag, so an un-bumped version is a no-op.
 version: 0.1.0
-# Upstream application version this chart tracks.
+# Upstream application version this chart tracks (image tag family).
 appVersion: "server_latest"
 home: https://github.com/claytonsilva/xiaozhi-esp32-server
 sources:
