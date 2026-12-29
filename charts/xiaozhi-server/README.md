@@ -1,0 +1,143 @@
+# xiaozhi-esp32-server Helm chart
+
+Helm chart that mirrors [`docker-compose_all.yml`](../../main/xiaozhi-server/docker-compose_all.yml)
+as native Kubernetes objects. Built to be consumed as-is by ArgoCD while also
+serving as the reference source for a downstream Helm chart.
+
+## Layout
+
+```
+charts/xiaozhi-server/
+├── Chart.yaml
+├── values.yaml
+├── README.md
+└── templates/
+    ├── _helpers.tpl
+    ├── server-deployment.yaml      # xiaozhi-esp32-server (Deployment)
+    ├── server-service.yaml
+    ├── server-pvc.yaml             # data + model PVCs
+    ├── web-deployment.yaml         # manager-api + manager-web (Deployment)
+    ├── web-service.yaml
+    ├── web-pvc.yaml                # /uploadfile PVC
+    ├── mysql-statefulset.yaml      # MySQL (StatefulSet + volumeClaimTemplates)
+    ├── mysql-service.yaml          # headless service
+    ├── mysql-secret.yaml
+    ├── mysql-externalsecret.yaml   # External Secrets (opt-in)
+    ├── redis-deployment.yaml       # Redis (Deployment)
+    ├── redis-service.yaml
+    ├── redis-pvc.yaml              # optional
+    └── NOTES.txt
+```
+
+## Component → workload mapping
+
+| Compose service              | Kubernetes workload | Persistence                              |
+| ---------------------------- | ------------------- | ---------------------------------------- |
+| `xiaozhi-esp32-server`       | Deployment          | PVC `data` + PVC `model` (SenseVoice)    |
+| `xiaozhi-esp32-server-web`   | Deployment          | PVC `uploadfile`                         |
+| `xiaozhi-esp32-server-db`    | **StatefulSet**     | `volumeClaimTemplates` (PVC per replica) |
+| `xiaozhi-esp32-server-redis` | Deployment          | optional PVC (off by default)            |
+
+The server and web are **independent Deployments**; MySQL is a **StatefulSet**
+with a `volumeClaimTemplates`-backed PVC for durable storage. Inter-component
+wiring (JDBC URL, Redis host, shared MCP URL) is generated from in-cluster
+Service DNS names, so no hardcoded hostnames leak from compose.
+
+## Usage
+
+```bash
+# Render / validate locally (from repo root)
+helm lint charts/xiaozhi-server
+helm template my-xz charts/xiaozhi-server --set mysql.auth.rootPassword=dev
+
+# Install from local sources
+helm install my-xz charts/xiaozhi-server -n xiaozhi --create-namespace \
+  --set mysql.auth.rootPassword=dev
+
+# Install the published chart from GHCR (OCI)
+helm install my-xz oci://ghcr.io/claytonsilva/charts/xiaozhi-server \
+  --version 0.1.0 -n xiaozhi --create-namespace \
+  --set mysql.auth.existingSecret=xiaozhi-mysql-credentials
+```
+
+## Publishing (OCI / GHCR)
+
+On every push to `main` that touches `charts/**`, the
+[`helm-release`](../../.github/workflows/helm-release.yml) workflow packages
+this chart and pushes it to:
+
+```
+oci://ghcr.io/claytonsilva/charts/xiaozhi-server:<Chart.yaml version>
+```
+
+**Version contract:** the workflow refuses to overwrite an already-published
+version, so **bump `version:` in `Chart.yaml` on every chart change** — an
+un-bumped push fails fast instead of silently no-op'ing. `version` is the chart
+SemVer; `appVersion` tracks the application image tag family.
+
+## Key values
+
+See [`values.yaml`](./values.yaml) for the full set. Highlights:
+
+- `global.timezone` — `TZ` for every container (default `Asia/Shanghai`).
+- `*.image.repository` / `*.image.tag` — override registry/tags per component.
+- `mysql.persistence.*` — StatefulSet storage (class, size, access modes).
+- `server.persistence.data` / `server.model` — config dir and model.pt volumes.
+- `web.persistence` — `/uploadfile` volume.
+- `redis.persistence.enabled` — enable Redis durability (off; cache only).
+- `redis.password` — optional Redis AUTH (empty = no auth, as in compose).
+
+## MySQL credentials
+
+There is **no default password** — the chart always consumes the DB password
+from a Secret, and you must pick exactly one source:
+
+| Source | How | When |
+| --- | --- | --- |
+| **existingSecret** | `mysql.auth.existingSecret=<name>` (key `mysql.auth.passwordKey`, default `mysql-root-password`) | You already manage the Secret (SOPS, sealed-secrets, manual). Preferred for prod. |
+| **chart-managed** | `mysql.auth.rootPassword=<value>` | Dev / quick installs. Rendering **fails** if left empty with no other source. |
+| **External Secrets** (opt-in) | `mysql.externalSecrets.enabled=true` + `secretStoreRef` + `remoteRef`/`dataFrom` | You run [External Secrets Operator](https://external-secrets.io) and pull from Vault/AWS SM/GCP SM/etc. |
+
+All three materialize (or reference) the **same Secret name**, so the MySQL
+StatefulSet and the web Deployment wire up identically regardless of source.
+
+### External Secrets example
+
+```yaml
+mysql:
+  externalSecrets:
+    enabled: true
+    apiVersion: external-secrets.io/v1
+    secretStoreRef:
+      name: vault-backend
+      kind: ClusterSecretStore
+    refreshInterval: 1h
+    remoteRef:
+      key: secret/data/xiaozhi/mysql   # backend path
+      property: root_password          # field within that secret
+    # or pull every key from a backend secret instead of remoteRef:
+    # dataFrom:
+    #   key: secret/data/xiaozhi/mysql
+```
+
+Precedence: `existingSecret` > `externalSecrets.enabled` > chart-managed
+`rootPassword`. Guard rails fail rendering early if a selected source is
+missing a required field (store ref, remote key, or password).
+
+## Production notes
+
+- Supply the MySQL password via `existingSecret` or External Secrets — never
+  leave credentials in plain `values.yaml` committed to git.
+- The `SenseVoiceSmall/model.pt` file is large and not shipped in the image.
+  Pre-populate the `server-model` PVC (initContainer download, pre-seeded
+  volume, or a model-baked image) before the server can serve.
+- `server` / `web` use `strategy: Recreate` because they mount `ReadWriteOnce`
+  volumes; switch to `RollingUpdate` only with `ReadWriteMany` storage.
+
+## ArgoCD
+
+An example `Application` is provided at
+[`../../k8s/argocd/application.yaml`](../../k8s/argocd/application.yaml). It
+defaults to the published OCI chart (`oci://ghcr.io/claytonsilva/charts`,
+`chart: xiaozhi-server`, `targetRevision: <version>`) and includes a commented
+git-sources alternative (`path: charts/xiaozhi-server`).

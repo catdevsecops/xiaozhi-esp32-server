@@ -1,0 +1,17 @@
+{{- if .Values.web.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "xiaozhi.web.serviceName" . }}
+  labels:
+    {{- include "xiaozhi.labels" . | nindent 4 }}
+    {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "web") | nindent 4 }}
+spec:
+  type: {{ .Values.web.service.type }}
+  selector:
+    {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "web") | nindent 4 }}
+  ports:
+    - name: console
+      port: {{ .Values.web.service.port }}
+      targetPort: console
+{{- end }}

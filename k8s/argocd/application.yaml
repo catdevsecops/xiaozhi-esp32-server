@@ -1,0 +1,57 @@
+# Example ArgoCD Application that deploys the chart from this repository.
+# Adjust repoURL / targetRevision to match your fork, then:
+#   kubectl apply -n argocd -f k8s/argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: xiaozhi-esp32-server
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # --- Primary: pull the published chart from GHCR (OCI) ---
+    # The chart is packaged and pushed to this OCI repo by the release
+    # workflow (.github/workflows/helm-release.yml) on every main merge.
+    # targetRevision is the chart SemVer from Chart.yaml.
+    repoURL: ghcr.io/claytonsilva/charts
+    chart: xiaozhi-server
+    targetRevision: 0.1.0
+    # --- Alternative: track the chart sources straight from git ---
+    # Comment the three OCI lines above and uncomment these to deploy the
+    # in-repo chart without publishing:
+    # repoURL: https://github.com/claytonsilva/xiaozhi-esp32-server.git
+    # targetRevision: main
+    # path: charts/xiaozhi-server
+    helm:
+      # Override chart values here, or point at a values file in the repo.
+      # Never put the MySQL password inline — use existingSecret or External
+      # Secrets so credentials never land in git / ArgoCD manifests.
+      values: |
+        global:
+          timezone: Asia/Shanghai
+        mysql:
+          auth:
+            # Option A — reference a Secret you manage out-of-band:
+            # existingSecret: xiaozhi-mysql-credentials
+            passwordKey: mysql-root-password
+          # Option B — pull via External Secrets Operator:
+          externalSecrets:
+            enabled: true
+            secretStoreRef:
+              name: vault-backend
+              kind: ClusterSecretStore
+            remoteRef:
+              key: secret/data/xiaozhi/mysql
+              property: root_password
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: xiaozhi
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
