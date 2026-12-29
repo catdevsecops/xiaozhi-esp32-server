@@ -9,9 +9,9 @@ type: application
 version: 0.1.0
 # Upstream application version this chart tracks (image tag family).
 appVersion: "server_latest"
-home: https://github.com/claytonsilva/xiaozhi-esp32-server
+home: https://github.com/catdevsecops/xiaozhi-esp32-server
 sources:
-  - https://github.com/claytonsilva/xiaozhi-esp32-server
+  - https://github.com/catdevsecops/xiaozhi-esp32-server
 maintainers:
   - name: claytonsilva
     email: clayton@xdevel.com.br

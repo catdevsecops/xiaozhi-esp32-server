@@ -17,7 +17,7 @@ server:
   replicaCount: 1
   image:
     # Built and pushed by this repo's Docker CI (see .github/workflows).
-    repository: ghcr.io/claytonsilva/xiaozhi-esp32-server
+    repository: ghcr.io/catdevsecops/xiaozhi-esp32-server
     tag: server_latest
     pullPolicy: IfNotPresent
   # -- Extra environment variables (list of k8s env entries).
@@ -73,7 +73,7 @@ web:
   replicaCount: 1
   image:
     # Built and pushed by this repo's Docker CI (see .github/workflows).
-    repository: ghcr.io/claytonsilva/xiaozhi-esp32-server
+    repository: ghcr.io/catdevsecops/xiaozhi-esp32-server
     tag: web_latest
     pullPolicy: IfNotPresent
   extraEnv: []
