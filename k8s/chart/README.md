@@ -59,19 +59,53 @@ See [`values.yaml`](./values.yaml) for the full set. Highlights:
 
 - `global.timezone` — `TZ` for every container (default `Asia/Shanghai`).
 - `*.image.repository` / `*.image.tag` — override registry/tags per component.
-- `mysql.auth.rootPassword` / `mysql.auth.existingSecret` — DB credentials;
-  prefer `existingSecret` in production (key `mysql-root-password`).
 - `mysql.persistence.*` — StatefulSet storage (class, size, access modes).
 - `server.persistence.data` / `server.model` — config dir and model.pt volumes.
 - `web.persistence` — `/uploadfile` volume.
 - `redis.persistence.enabled` — enable Redis durability (off; cache only).
 - `redis.password` — optional Redis AUTH (empty = no auth, as in compose).
 
+## MySQL credentials
+
+There is **no default password** — the chart always consumes the DB password
+from a Secret, and you must pick exactly one source:
+
+| Source | How | When |
+| --- | --- | --- |
+| **existingSecret** | `mysql.auth.existingSecret=<name>` (key `mysql.auth.passwordKey`, default `mysql-root-password`) | You already manage the Secret (SOPS, sealed-secrets, manual). Preferred for prod. |
+| **chart-managed** | `mysql.auth.rootPassword=<value>` | Dev / quick installs. Rendering **fails** if left empty with no other source. |
+| **External Secrets** (opt-in) | `mysql.externalSecrets.enabled=true` + `secretStoreRef` + `remoteRef`/`dataFrom` | You run [External Secrets Operator](https://external-secrets.io) and pull from Vault/AWS SM/GCP SM/etc. |
+
+All three materialize (or reference) the **same Secret name**, so the MySQL
+StatefulSet and the web Deployment wire up identically regardless of source.
+
+### External Secrets example
+
+```yaml
+mysql:
+  externalSecrets:
+    enabled: true
+    apiVersion: external-secrets.io/v1
+    secretStoreRef:
+      name: vault-backend
+      kind: ClusterSecretStore
+    refreshInterval: 1h
+    remoteRef:
+      key: secret/data/xiaozhi/mysql   # backend path
+      property: root_password          # field within that secret
+    # or pull every key from a backend secret instead of remoteRef:
+    # dataFrom:
+    #   key: secret/data/xiaozhi/mysql
+```
+
+Precedence: `existingSecret` > `externalSecrets.enabled` > chart-managed
+`rootPassword`. Guard rails fail rendering early if a selected source is
+missing a required field (store ref, remote key, or password).
+
 ## Production notes
 
-- Default `mysql.auth.rootPassword: "123456"` is inherited from compose **for
-  parity only** — override it (ideally via `existingSecret`) before any real
-  deployment.
+- Supply the MySQL password via `existingSecret` or External Secrets — never
+  leave credentials in plain `values.yaml` committed to git.
 - The `SenseVoiceSmall/model.pt` file is large and not shipped in the image.
   Pre-populate the `server-model` PVC (initContainer download, pre-seeded
   volume, or a model-baked image) before the server can serve.

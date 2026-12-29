@@ -110,11 +110,40 @@ mysql:
     tag: "8.4"
     pullPolicy: IfNotPresent
   auth:
-    rootPassword: "123456"
     database: xiaozhi_esp32_server
-    # -- Reference an existing secret (keys: mysql-root-password) instead
-    #    of auth.rootPassword above.
+    # -- Key, inside whichever Secret is used, that holds the root password.
+    passwordKey: mysql-root-password
+    # Credentials are ALWAYS consumed from a Secret. Pick ONE source:
+    #
+    # 1. existingSecret — reference a Secret you manage out-of-band. The chart
+    #    neither creates nor templates the password. Preferred for production.
     existingSecret: ""
+    # 2. Chart-managed Secret — set a password here and the chart renders a
+    #    Secret for you. There is intentionally NO default: leaving this empty
+    #    with externalSecrets disabled and no existingSecret fails rendering,
+    #    so a real value must be supplied explicitly (e.g. --set / ArgoCD).
+    rootPassword: ""
+  # -- Opt-in External Secrets Operator integration. When enabled, the chart
+  #    renders an ExternalSecret that materializes the Secret from your backend
+  #    (Vault, AWS SM, GCP SM, ...). Takes precedence over auth.rootPassword;
+  #    ignored if auth.existingSecret is set (you already brought your own).
+  externalSecrets:
+    enabled: false
+    # -- ExternalSecret API version (external-secrets.io).
+    apiVersion: external-secrets.io/v1
+    # -- SecretStore / ClusterSecretStore to pull from.
+    secretStoreRef:
+      name: ""
+      kind: ClusterSecretStore
+    refreshInterval: 1h
+    # -- How the backend value maps to the Secret key. Use `remoteRef` for a
+    #    single key, or `dataFrom` to pull an entire backend secret.
+    remoteRef:
+      key: ""
+      property: ""
+    # -- Optional: extract all keys from a backend secret instead of remoteRef.
+    #    When set, remoteRef is ignored. Example: {key: "path/to/secret"}
+    dataFrom: {}
   initArgs: "--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci"
   service:
     port: 3306

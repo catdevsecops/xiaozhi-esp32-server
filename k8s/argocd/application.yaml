@@ -16,12 +16,25 @@ spec:
     path: k8s/chart
     helm:
       # Override chart values here, or point at a values file in the repo.
+      # Never put the MySQL password inline — use existingSecret or External
+      # Secrets so credentials never land in git / ArgoCD manifests.
       values: |
         global:
           timezone: Asia/Shanghai
-        # mysql:
-        #   auth:
-        #     existingSecret: xiaozhi-mysql-credentials
+        mysql:
+          auth:
+            # Option A — reference a Secret you manage out-of-band:
+            # existingSecret: xiaozhi-mysql-credentials
+            passwordKey: mysql-root-password
+          # Option B — pull via External Secrets Operator:
+          externalSecrets:
+            enabled: true
+            secretStoreRef:
+              name: vault-backend
+              kind: ClusterSecretStore
+            remoteRef:
+              key: secret/data/xiaozhi/mysql
+              property: root_password
   destination:
     server: https://kubernetes.default.svc
     namespace: xiaozhi

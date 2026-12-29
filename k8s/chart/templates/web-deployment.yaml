@@ -65,7 +65,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.mysql.auth.existingSecret | default (include "xiaozhi.componentName" (dict "ctx" . "component" "mysql")) }}
-                  key: mysql-root-password
+                  key: {{ .Values.mysql.auth.passwordKey }}
             - name: SPRING_DATA_REDIS_HOST
               value: {{ include "xiaozhi.redis.serviceName" . | quote }}
             - name: SPRING_DATA_REDIS_PORT

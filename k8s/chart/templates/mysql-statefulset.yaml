@@ -36,7 +36,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.mysql.auth.existingSecret | default (include "xiaozhi.componentName" (dict "ctx" . "component" "mysql")) }}
-                  key: mysql-root-password
+                  key: {{ .Values.mysql.auth.passwordKey }}
             - name: MYSQL_DATABASE
               value: {{ .Values.mysql.auth.database | quote }}
           livenessProbe:
