@@ -23,61 +23,107 @@ class ASRProvider(ASRProviderBase):
         self.interface_type = InterfaceType.LOCAL
         self.model_dir = config.get("model_dir")
         self.output_dir = config.get("output_dir")
-        self.model_type = config.get("model_type") or "sense_voice"  # 支持 paraformer
+        # 支持 sense_voice / paraformer / whisper
+        self.model_type = config.get("model_type") or "sense_voice"
+        # whisper 模型规格（base / small / medium ...），用于拼接文件名前缀
+        self.model_name = config.get("model_name") or "base"
+        # whisper 多语言识别语种，如 pt（葡萄牙语）、en、zh；空=自动检测
+        self.language = config.get("language") or ""
+        self.num_threads = int(config.get("num_threads") or 2)
         self.delete_audio_file = delete_audio_file
 
         # 确保输出目录存在
         os.makedirs(self.output_dir, exist_ok=True)
 
-        # 初始化模型文件路径
-        model_files = {
-            "model.int8.onnx": os.path.join(self.model_dir, "model.int8.onnx"),
-            "tokens.txt": os.path.join(self.model_dir, "tokens.txt"),
-        }
-
-        # 下载并检查模型文件
-        try:
-            for file_name, file_path in model_files.items():
-                if not os.path.isfile(file_path):
-                    logger.bind(tag=TAG).info(f"正在下载模型文件: {file_name}")
-                    model_file_download(
-                        model_id="pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue",
-                        file_path=file_name,
-                        local_dir=self.model_dir,
-                    )
-
-                    if not os.path.isfile(file_path):
-                        raise FileNotFoundError(f"模型文件下载失败: {file_path}")
-
-            self.model_path = model_files["model.int8.onnx"]
-            self.tokens_path = model_files["tokens.txt"]
-
-        except Exception as e:
-            logger.bind(tag=TAG).error(f"模型文件处理失败: {str(e)}")
-            raise
-
         with CaptureOutput(TAG):
-            if self.model_type == "paraformer":
+            if self.model_type == "whisper":
+                self.model = self._init_whisper()
+            elif self.model_type == "paraformer":
+                self._prepare_model_files(
+                    "pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue"
+                )
                 self.model = sherpa_onnx.OfflineRecognizer.from_paraformer(
                     paraformer=self.model_path,
                     tokens=self.tokens_path,
-                    num_threads=2,
+                    num_threads=self.num_threads,
                     sample_rate=16000,
                     feature_dim=80,
                     decoding_method="greedy_search",
                     debug=False,
                 )
             else:  # sense_voice
+                self._prepare_model_files(
+                    "pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue"
+                )
                 self.model = sherpa_onnx.OfflineRecognizer.from_sense_voice(
                     model=self.model_path,
                     tokens=self.tokens_path,
-                    num_threads=2,
+                    num_threads=self.num_threads,
                     sample_rate=16000,
                     feature_dim=80,
                     decoding_method="greedy_search",
                     debug=False,
                     use_itn=True,
                 )
+
+    def _prepare_model_files(self, model_id: str):
+        """下载并检查 sense_voice / paraformer 的单文件模型（model.int8.onnx + tokens.txt）。"""
+        model_files = {
+            "model.int8.onnx": os.path.join(self.model_dir, "model.int8.onnx"),
+            "tokens.txt": os.path.join(self.model_dir, "tokens.txt"),
+        }
+        try:
+            for file_name, file_path in model_files.items():
+                if not os.path.isfile(file_path):
+                    logger.bind(tag=TAG).info(f"正在下载模型文件: {file_name}")
+                    model_file_download(
+                        model_id=model_id,
+                        file_path=file_name,
+                        local_dir=self.model_dir,
+                    )
+                    if not os.path.isfile(file_path):
+                        raise FileNotFoundError(f"模型文件下载失败: {file_path}")
+
+            self.model_path = model_files["model.int8.onnx"]
+            self.tokens_path = model_files["tokens.txt"]
+        except Exception as e:
+            logger.bind(tag=TAG).error(f"模型文件处理失败: {str(e)}")
+            raise
+
+    def _init_whisper(self):
+        """加载 sherpa-onnx Whisper（encoder/decoder/tokens 三文件，多语言，支持葡萄牙语）。
+
+        文件需预先放入 model_dir（由 Helm 下载 initContainer 提供），命名约定为
+        <model_name>-encoder.int8.onnx / <model_name>-decoder.int8.onnx /
+        <model_name>-tokens.txt，例如 base-encoder.int8.onnx。
+        """
+        encoder_path = os.path.join(
+            self.model_dir, f"{self.model_name}-encoder.int8.onnx"
+        )
+        decoder_path = os.path.join(
+            self.model_dir, f"{self.model_name}-decoder.int8.onnx"
+        )
+        tokens_path = os.path.join(self.model_dir, f"{self.model_name}-tokens.txt")
+        for file_path in (encoder_path, decoder_path, tokens_path):
+            if not os.path.isfile(file_path):
+                raise FileNotFoundError(
+                    f"Whisper 模型文件缺失: {file_path}。请预先将 "
+                    f"{self.model_name}-encoder.int8.onnx / -decoder.int8.onnx / "
+                    f"-tokens.txt 放入 {self.model_dir}"
+                )
+        # sherpa 的 from_whisper 默认 language="en"；这里默认葡萄牙语，
+        # 显式配 language 则覆盖（如 en/zh/es）。
+        language = self.language or "pt"
+        return sherpa_onnx.OfflineRecognizer.from_whisper(
+            encoder=encoder_path,
+            decoder=decoder_path,
+            tokens=tokens_path,
+            num_threads=self.num_threads,
+            decoding_method="greedy_search",
+            debug=False,
+            language=language,
+            task="transcribe",
+        )
 
     def read_wave(self, wave_filename: str) -> Tuple[np.ndarray, int]:
         """
