@@ -1,6 +1,10 @@
 name: Build Base Image
 
 on:
+  # Manual trigger so the base image can be (re)built on demand — e.g. the very
+  # first build on a fork, where :server-base does not exist in this registry
+  # yet and the downstream server build fails with "not found".
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -8,9 +12,6 @@ on:
       - 'main/xiaozhi-server/requirements.txt'
       - 'Dockerfile-server-base'
       - '.github/workflows/build-base-image.yml'
-  # Allow forcing a rebuild of the base image out-of-band — e.g. to seed it the
-  # first time before the server image is built on top of it.
-  workflow_dispatch:
 
 jobs:
   build-base:
@@ -31,7 +32,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.TOKEN }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push server-base
         uses: docker/build-push-action@v6
