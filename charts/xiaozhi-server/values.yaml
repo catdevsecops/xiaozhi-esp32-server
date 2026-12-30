@@ -39,7 +39,12 @@ server:
     limits:
       cpu: "2"
       memory: 2Gi
-  # -- seccomp:unconfined from compose maps to an unconfined seccomp profile.
+  # -- Pod-level securityContext. seccomp:unconfined from compose maps to an
+  #    unconfined seccomp profile. You MAY also set `fsGroup` here to have the
+  #    kubelet chown mounted volumes to that group — helpful so a non-root
+  #    server/download can write the model PV. NOTE: fsGroup is NOT honored by
+  #    local/hostPath PVs, so it is not a substitute for
+  #    model.download.securityContext below; prefer that for the download step.
   securityContext:
     seccompProfile:
       type: Unconfined
@@ -110,6 +115,16 @@ server:
       files: []
       # -- Image providing curl for the download initContainer.
       image: curlimages/curl:8.11.1
+      # -- securityContext for the download initContainer. Defaults to root so
+      #    it can read existing files and write downloads into a model PV that
+      #    is typically created root-owned (0700) — without this the curl
+      #    image's non-root UID fails with curl error 23 and the server gets
+      #    stuck in Init:CrashLoopBackOff. The main server container is
+      #    unaffected (it only reads the files). Set to {} to inherit the pod
+      #    default when your storage/PV ownership already grants write access.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
     persistence:
       storageClassName: ""
       accessModes:

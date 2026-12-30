@@ -131,6 +131,19 @@ fetches `model.pt` (~893MB) idempotently from `server.model.download.url`,
 which defaults to the ModelScope direct link from `docs/Deployment_all.md`
 (`https://modelscope.cn/models/iic/SenseVoiceSmall/resolve/master/model.pt`).
 Clear the url to disable the download and supply the file out-of-band instead.
+For the Whisper (sherpa-onnx) ASR, use `server.model.download.files` (multi-file)
+instead of the single `url`.
+
+The download initContainer runs as **root** by default
+(`server.model.download.securityContext`, `runAsUser/runAsGroup: 0`). Model PVs
+are commonly created root-owned (`0700`), so the curl image's non-root UID would
+otherwise fail to read existing files (its `-f` idempotency check never
+short-circuits) and fail to write downloads (`curl` exits 23), leaving the
+server in `Init:CrashLoopBackOff`. Only the download step runs as root; the
+server container is unaffected. `fsGroup` on the pod `securityContext` is **not**
+a reliable substitute because local/hostPath PVs do not honor it. Set
+`server.model.download.securityContext: {}` to inherit the pod default when your
+storage already grants write access.
 
 ### Seed selectors (`web.seed`)
 
