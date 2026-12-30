@@ -82,14 +82,28 @@ server:
   model:
     enabled: false
     mountPath: /opt/xiaozhi-esp32-server/models/SenseVoiceSmall
-    # -- Optional initContainer that downloads model.pt into the model PV at
+    # -- Optional initContainer that downloads model files into the model PV at
     #    first boot, instead of a manual kubectl cp. Only runs when model.enabled
-    #    is true, and skips if the file is already present (idempotent).
+    #    is true, and each file is skipped if already present (idempotent).
     download:
-      # SenseVoiceSmall model.pt. ModelScope serves it as a direct download
-      # (~893MB) — see docs/Deployment_all.md (线路一/阿里魔搭). Baidu Pan
-      # (线路二) needs manual extraction and can't be automated.
+      # -- Legacy single-file download (SenseVoiceSmall model.pt). ModelScope
+      #    serves it as a direct download (~893MB) — see docs/Deployment_all.md
+      #    (线路一/阿里魔搭). Leave empty when using `files` below instead.
+      #    Downloaded to <mountPath>/model.pt.
       url: https://modelscope.cn/models/iic/SenseVoiceSmall/resolve/master/model.pt
+      # -- Multi-file download. Each entry {url, name} is fetched to
+      #    <mountPath>/<name>. Use this for the Whisper (sherpa-onnx) ASR, whose
+      #    three files must sit in the model dir with these exact names. Takes
+      #    precedence when non-empty; `url` above is then ignored. Example for
+      #    Whisper base (pt-BR capable):
+      #    files:
+      #      - name: base-encoder.int8.onnx
+      #        url: https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main/base-encoder.int8.onnx
+      #      - name: base-decoder.int8.onnx
+      #        url: https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main/base-decoder.int8.onnx
+      #      - name: base-tokens.txt
+      #        url: https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main/base-tokens.txt
+      files: []
       # -- Image providing curl for the download initContainer.
       image: curlimages/curl:8.11.1
     persistence:
