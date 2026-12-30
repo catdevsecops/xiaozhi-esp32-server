@@ -71,6 +71,10 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             BUILDKIT_PROGRESS=plain
+            # Build on OUR own server-base (published by Build Base Image from
+            # this repo's requirements.txt), not the upstream default baked into
+            # Dockerfile-server. Otherwise the FunASR env never matches our deps.
+            SERVER_BASE_IMAGE=ghcr.io/${{ github.repository }}:server-base
 
       # 构建 manager-api 镜像
       - name: Build and push manager-web
