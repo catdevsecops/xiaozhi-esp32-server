@@ -16,9 +16,13 @@ server:
   enabled: true
   replicaCount: 1
   image:
-    # Built and pushed by this repo's Docker CI (see .github/workflows).
-    repository: ghcr.io/catdevsecops/xiaozhi-esp32-server
-    tag: server_latest
+    # -- Default to the UPSTREAM published image (latest approved release),
+    #    so a plain `helm install` tracks upstream. Our fork's image is an
+    #    OVERRIDE applied from the infrastructure repo (ArgoCD values), not the
+    #    chart default — e.g. repository: ghcr.io/catdevsecops/xiaozhi-esp32-server,
+    #    tag: server_latest (or a semver-calver tag; see docs/RELEASING.md).
+    repository: ghcr.io/xinnan-tech/xiaozhi-esp32-server
+    tag: server_0.9.9
     pullPolicy: IfNotPresent
   # -- Extra environment variables (list of k8s env entries).
   extraEnv: []
@@ -128,9 +132,11 @@ web:
   enabled: true
   replicaCount: 1
   image:
-    # Built and pushed by this repo's Docker CI (see .github/workflows).
-    repository: ghcr.io/catdevsecops/xiaozhi-esp32-server
-    tag: web_latest
+    # -- Default to the UPSTREAM published image (latest approved release); the
+    #    fork's image is an override from the infrastructure repo (ArgoCD), not
+    #    the chart default. See the server.image note above.
+    repository: ghcr.io/xinnan-tech/xiaozhi-esp32-server
+    tag: web_0.9.9
     pullPolicy: IfNotPresent
   extraEnv: []
   # -- Shared MCP base URL; defaults to the in-cluster server service.
