@@ -135,6 +135,16 @@ web:
   extraEnv: []
   # -- Shared MCP base URL; defaults to the in-cluster server service.
   sharedMcpBaseUrl: ""
+  # -- Liquibase seed selectors, injected as env vars the manager-api resolves
+  #    into its `liquibase.contexts`. They pick seed behaviour at FIRST deploy
+  #    only (Liquibase runs each changeSet once). Leave empty to use the image
+  #    defaults (SEED_LANG=zh, FunASR ASR). Set via values/ArgoCD — no need to
+  #    mount application.yml.
+  seed:
+    # -- Seed language: "" (image default zh) | en | pt.
+    lang: ""
+    # -- ASR default: "" (FunASR) | SEED_ASR_API (flip templates to API ASR).
+    asr: ""
   service:
     type: ClusterIP
     # Control console (智控台) port.

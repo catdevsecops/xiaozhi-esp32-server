@@ -132,10 +132,26 @@ which defaults to the ModelScope direct link from `docs/Deployment_all.md`
 (`https://modelscope.cn/models/iic/SenseVoiceSmall/resolve/master/model.pt`).
 Clear the url to disable the download and supply the file out-of-band instead.
 
-> **Out of chart scope:** the default ASR of the DB seed lives in
-> `ai_agent_template` (not `ai_model_config.is_default`); switching it requires
-> a DB update + invalidating the `server:config` Redis cache. Local FunASR also
-> needs a complete image build. Both belong to the app/seed, not this chart.
+### Seed selectors (`web.seed`)
+
+The manager-api seeds its DB on first deploy via Liquibase, gated by context
+selectors it reads from env. The chart exposes them as values and injects them
+as `SEED_LANG` / `SEED_ASR` env vars (only when set) — no need to mount
+`application.yml`:
+
+| Value | Env | Effect (FIRST deploy only) |
+| --- | --- | --- |
+| `web.seed.lang` | `SEED_LANG` | `""`→zh (default), `en`/`pt` localize user-facing seed data. |
+| `web.seed.asr` | `SEED_ASR` | `""`→local FunASR (default), `SEED_ASR_API` flips agent templates to API ASR (`ASR_OpenaiASR`). |
+
+Pair `web.seed.asr=SEED_ASR_API` with the default `server.model.enabled=false`
+for a from-scratch deploy that comes up on API ASR with no local model. These
+only take effect at first deploy (Liquibase runs each changeSet once); the
+`SEED_ASR_API` changeset ships in the manager-api image.
+
+> **Out of chart scope:** local FunASR still needs a complete image build, and
+> changing ASR on an *already-seeded* DB means a manual update + invalidating the
+> `server:config` Redis cache — neither is driven by this chart.
 
 ## MySQL credentials
 
