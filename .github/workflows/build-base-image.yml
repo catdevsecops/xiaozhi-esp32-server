@@ -1,6 +1,10 @@
 name: Build Base Image
 
 on:
+  # Manual trigger so the base image can be (re)built on demand — e.g. the very
+  # first build on a fork, where :server-base does not exist in this registry
+  # yet and the downstream server build fails with "not found".
+  workflow_dispatch:
   push:
     branches:
       - main
