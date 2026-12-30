@@ -828,3 +828,14 @@ databaseChangeLog:
         - sqlFile:
             encoding: utf8
             path: classpath:db/changelog/202612241201.sql
+  # ASR seed default (SEED_ASR_API). Context-gated: only runs when SEED_ASR_API
+  # is active, flipping the agent-template ASR default from local FunASR to the
+  # API-based ASR_OpenaiASR. Default deploys keep the upstream FunASR default.
+  - changeSet:
+      id: 202612301200
+      author: claytonsilva
+      context: SEED_ASR_API
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612301200.sql
