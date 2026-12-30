@@ -398,6 +398,21 @@ ASR:
     model_dir: models/sherpa-onnx-paraformer-zh-small-2024-03-09
     output_dir: tmp/
     model_type: paraformer
+  WhisperASR:
+    # 基于 sherpa-onnx 的 Whisper 本地离线识别，多语言（含葡萄牙语 pt-BR），纯 CPU 可用。
+    # 模型需手动放入 model_dir，三个文件遵循 <model_name>-encoder.int8.onnx /
+    # <model_name>-decoder.int8.onnx / <model_name>-tokens.txt 命名，
+    # 预编译模型见 https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base
+    type: sherpa_onnx_local
+    model_type: whisper
+    model_dir: models/sherpa-onnx-whisper-base
+    # whisper 规格：base（速度优先，CPU 推荐）/ small（质量更好但更慢）
+    model_name: base
+    # 识别语种：pt=葡萄牙语；留空自动检测；也可设 en/zh/es 等
+    language: pt
+    # CPU 线程数，按节点核数调整（ana 为 4 核，建议 2）
+    num_threads: 2
+    output_dir: tmp/
   DoubaoASR:
     # 可以在这里申请相关Key等信息
     # https://console.volcengine.com/speech/app
