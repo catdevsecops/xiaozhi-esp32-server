@@ -49,7 +49,10 @@ jobs:
       - name: Extract version from tag
         id: get_version
         run: |
-          if [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+          # Accept plain upstream semver (v1.2.3) and our fork's
+          # semver-calver release tags (v1.2.3-YYYYMMDD). The captured VERSION
+          # keeps the calver suffix so the image tag matches the git tag.
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+(-[0-9]{8})?)$ ]]; then
             echo "VERSION=${BASH_REMATCH[1]}" >> $GITHUB_ENV
             echo "IS_VERSION=true" >> $GITHUB_ENV
           else
