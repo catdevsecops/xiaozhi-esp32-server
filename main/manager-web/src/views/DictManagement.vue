@@ -183,7 +183,7 @@ export default {
     },
     dictTypeName(item) {
       if (!item) return '';
-      return this.$dbt('dict', `DICT_TYPE_NAME.${item.dictType}`, item.dictName);
+      return item.dictName;
     },
     dictDataLabel(row) {
       if (!row || !this.selectedDictType) return row?.dictLabel || '';

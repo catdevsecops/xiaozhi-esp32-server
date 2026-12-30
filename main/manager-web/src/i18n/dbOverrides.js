@@ -21,14 +21,15 @@
 //   dict      -> "<DICT_TYPE>.<dict_value>"       (e.g. "FIRMWARE_TYPE.esp-box-3")
 //                also used for the "LANGUAGE.<raw_token>" pseudo-dict, which
 //                translates the individual language tokens found in
-//                ai_tts_voice.languages (e.g. "LANGUAGE.英语"); for the
-//                "DICT_TYPE_NAME.<dict_type>" pseudo-dict, which translates the
-//                dictionary TYPE's own display name (sys_dict_type.dict_name,
-//                e.g. "DICT_TYPE_NAME.FIRMWARE_TYPE"); and for the
-//                "AGENT_TEMPLATE.<id>" pseudo-dict, which translates the small
-//                fixed set of persona names in ai_agent_template.agent_name
-//                (e.g. "AGENT_TEMPLATE.9406648b5cc5fde1b8aa335b6f8b4f76")
+//                ai_tts_voice.languages (e.g. "LANGUAGE.英语"). This token-by-token
+//                case is the only one a row-level seed can't translate cleanly,
+//                so it stays here.
 //   param     -> sys_params.param_code            (e.g. "server.name")
+//
+// Formerly this file also carried "DICT_TYPE_NAME.<dict_type>" and
+// "AGENT_TEMPLATE.<id>" pseudo-dicts. Those are now localized at the source via
+// the SEED_LANG Liquibase seed (sys_dict_type.dict_name, ai_agent_template.
+// agent_name), so they were removed from here.
 //
 // NOTE on provider: provider_code 'doubao', 'tencent', 'aliyun', 'openai'
 // repeat across model types (ASR/LLM/TTS/VLLM) with different display names.
@@ -361,13 +362,6 @@ const overrides = {
       'MOBILE_AREA.+254': 'Kenya',
       'MOBILE_AREA.+255': 'Tanzania',
       'MOBILE_AREA.+7': 'Kazakhstan',
-      'DICT_TYPE_NAME.FIRMWARE_TYPE': 'Firmware Type',
-      'DICT_TYPE_NAME.MOBILE_AREA': 'Mobile Area Code',
-      'AGENT_TEMPLATE.9406648b5cc5fde1b8aa335b6f8b4f76': 'Wanwan Xiaohe',
-      'AGENT_TEMPLATE.0ca32eb728c949e58b1000b2e401f90c': 'Interstellar Wanderer',
-      'AGENT_TEMPLATE.6c7d8e9f0a1b2c3d4e5f6a7b8c9d0s24': 'English Teacher',
-      'AGENT_TEMPLATE.e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b1': 'Curious Boy',
-      'AGENT_TEMPLATE.a45b6c7d8e9f0a1b2c3d4e5f6a7b8c92': 'Paw Patrol Captain',
       'LANGUAGE.普通话': 'Mandarin',
       'LANGUAGE.英语': 'English',
       'LANGUAGE.粤语': 'Cantonese',
@@ -713,13 +707,6 @@ const overrides = {
       'MOBILE_AREA.+254': 'Quênia',
       'MOBILE_AREA.+255': 'Tanzânia',
       'MOBILE_AREA.+7': 'Cazaquistão',
-      'DICT_TYPE_NAME.FIRMWARE_TYPE': 'Tipo de Firmware',
-      'DICT_TYPE_NAME.MOBILE_AREA': 'Código de Área do Celular',
-      'AGENT_TEMPLATE.9406648b5cc5fde1b8aa335b6f8b4f76': 'Wanwan Xiaohe',
-      'AGENT_TEMPLATE.0ca32eb728c949e58b1000b2e401f90c': 'Viajante Interestelar',
-      'AGENT_TEMPLATE.6c7d8e9f0a1b2c3d4e5f6a7b8c9d0s24': 'Professor(a) de Inglês',
-      'AGENT_TEMPLATE.e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b1': 'Menino Curioso',
-      'AGENT_TEMPLATE.a45b6c7d8e9f0a1b2c3d4e5f6a7b8c92': 'Capitão Patrulha Canina',
       'LANGUAGE.普通话': 'Mandarim',
       'LANGUAGE.英语': 'Inglês',
       'LANGUAGE.粤语': 'Cantonês',

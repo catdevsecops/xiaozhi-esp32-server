@@ -98,7 +98,7 @@
                           :class="{ 'template-loading': loadingTemplate }"
                           @click="selectTemplate(template)"
                         >
-                          {{ $dbt('dict', `AGENT_TEMPLATE.${template.id}`, template.agentName) }}
+                          {{ template.agentName }}
                         </div>
                       </div>
                     </el-form-item>

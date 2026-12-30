@@ -828,6 +828,24 @@ databaseChangeLog:
         - sqlFile:
             encoding: utf8
             path: classpath:db/changelog/202612241201.sql
+  # Language seed coverage extension (agent template + dict type names). Separate
+  # changeSets so they also run on databases already seeded before this patch.
+  - changeSet:
+      id: 202612301300
+      author: claytonsilva
+      context: pt
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612301300.sql
+  - changeSet:
+      id: 202612301301
+      author: claytonsilva
+      context: en
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612301301.sql
   # ASR seed default (SEED_ASR_API). Context-gated: only runs when SEED_ASR_API
   # is active, flipping the agent-template ASR default from local FunASR to the
   # API-based ASR_OpenaiASR. Default deploys keep the upstream FunASR default.
