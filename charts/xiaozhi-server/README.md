@@ -83,9 +83,59 @@ See [`values.yaml`](./values.yaml) for the full set. Highlights:
 - `*.image.repository` / `*.image.tag` — override registry/tags per component.
 - `mysql.persistence.*` — StatefulSet storage (class, size, access modes).
 - `server.persistence.data` / `server.model` — config dir and model.pt volumes.
+- `server.managerApi` — initial `data/.config.yaml` bootstrap (see below).
+- `server.livenessProbe` / `server.readinessProbe` — TCP probes on the WS port.
 - `web.persistence` — `/uploadfile` volume.
 - `redis.persistence.enabled` — enable Redis durability (off; cache only).
 - `redis.password` — optional Redis AUTH (empty = no auth, as in compose).
+
+## Server bootstrap (`data/.config.yaml`)
+
+The server reads `data/.config.yaml` on boot and **crashes** if it is missing.
+In manager-api mode that file only needs `server.{ip,port,http_port}` plus the
+`manager-api.{url,secret}` — everything else lives in the DB. With
+`server.managerApi.enabled=true` (default) the chart closes this gap:
+
+- a **ConfigMap** holds the minimal config (no secret);
+- a chart-managed **Secret** holds `manager-api.secret`;
+- an **idempotent initContainer** stitches them into `data/.config.yaml` on the
+  data PV **only if the file is absent** — so runtime writes (wake words, TTS
+  output) and manual edits survive restarts.
+
+The `manager-api.secret` changes on every from-scratch deploy of the
+manager-api (it is the `server.secret` from the 参数管理 page), so there is **no
+default** — supply one or rendering fails:
+
+| Source | How |
+| --- | --- |
+| **chart-managed** | `server.managerApi.auth.secret=<value>` (via `--set` / ArgoCD; never commit it). |
+| **existingSecret** | `server.managerApi.auth.existingSecret=<name>` (key `server.managerApi.auth.secretKey`, default `manager-api-secret`). Preferred for prod / ExternalSecret. |
+
+`server.managerApi.url` defaults to the **in-cluster** web service
+(`http://<web-svc>:<port>/xiaozhi`). This is the **internal** server↔manager-api
+wiring and must not be confused with the **external WSS/OTA** URLs handed to
+ESP32 devices (`server.websocket`, `server.ota`) — those are manager-api
+**system parameters** stored in the DB, not chart values, and should point at
+your public DNS (e.g. `wss://…/xiaozhi/v1/`).
+
+> If the manager-api was redeployed and its secret changed, update
+> `server.managerApi.auth.secret` **and** delete the stale `data/.config.yaml`
+> so the initContainer re-bootstraps it.
+
+### Local ASR / model (opt-in)
+
+`server.model.enabled` defaults to **false**: the typical install (manager-api +
+ASR via API, e.g. `ASR_QwenAsrIntl`) does **not** need a local SenseVoiceSmall
+model. Enable it only if you run ASR locally. When enabled, an initContainer
+fetches `model.pt` (~893MB) idempotently from `server.model.download.url`,
+which defaults to the ModelScope direct link from `docs/Deployment_all.md`
+(`https://modelscope.cn/models/iic/SenseVoiceSmall/resolve/master/model.pt`).
+Clear the url to disable the download and supply the file out-of-band instead.
+
+> **Out of chart scope:** the default ASR of the DB seed lives in
+> `ai_agent_template` (not `ai_model_config.is_default`); switching it requires
+> a DB update + invalidating the `server:config` Redis cache. Local FunASR also
+> needs a complete image build. Both belong to the app/seed, not this chart.
 
 ## MySQL credentials
 

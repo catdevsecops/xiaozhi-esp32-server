@@ -25,6 +25,57 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if or (and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled) (and .Values.server.model.enabled .Values.server.model.download.url) }}
+      initContainers:
+        {{- if and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled }}
+        # Idempotently bootstrap data/.config.yaml for manager-api mode. Writes
+        # the file ONLY if it is absent, so runtime writes and manual edits are
+        # preserved. The secret is stitched in here from the mounted Secret so
+        # it never lives in the ConfigMap.
+        - name: bootstrap-config
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              target=/data/.config.yaml
+              if [ -f "$target" ]; then
+                echo "$target already present, leaving it untouched."
+                exit 0
+              fi
+              echo "Bootstrapping $target from ConfigMap + Secret."
+              cp /config/config-base.yaml "$target"
+              printf '  secret: %s\n' "$(cat /secret/{{ .Values.server.managerApi.auth.secretKey }})" >> "$target"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: manager-config
+              mountPath: /config
+            - name: manager-secret
+              mountPath: /secret
+        {{- end }}
+        {{- if and .Values.server.model.enabled .Values.server.model.download.url }}
+        # Optional reproducible model.pt download, in place of a manual kubectl cp.
+        - name: download-model
+          image: {{ .Values.server.model.download.image }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              target={{ .Values.server.model.mountPath }}/model.pt
+              if [ -f "$target" ]; then
+                echo "model.pt already present, skipping download."
+                exit 0
+              fi
+              echo "Downloading model.pt from {{ .Values.server.model.download.url }}"
+              curl -fsSL -o "$target" {{ .Values.server.model.download.url | quote }}
+          volumeMounts:
+            - name: model
+              mountPath: {{ .Values.server.model.mountPath }}
+        {{- end }}
+      {{- end }}
       containers:
         - name: server
           image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
@@ -34,6 +85,14 @@ spec:
               containerPort: {{ .Values.server.service.wsPort }}
             - name: http
               containerPort: {{ .Values.server.service.httpPort }}
+          {{- if .Values.server.livenessProbe.enabled }}
+          livenessProbe:
+            {{- omit .Values.server.livenessProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          {{- if .Values.server.readinessProbe.enabled }}
+          readinessProbe:
+            {{- omit .Values.server.readinessProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
           env:
             - name: TZ
               value: {{ .Values.global.timezone | quote }}
@@ -58,6 +117,14 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ .Values.server.persistence.data.existingClaim | default (include "xiaozhi.componentName" (dict "ctx" . "component" "server-data")) }}
+        {{- end }}
+        {{- if and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled }}
+        - name: manager-config
+          configMap:
+            name: {{ include "xiaozhi.componentName" (dict "ctx" . "component" "server-config") }}
+        - name: manager-secret
+          secret:
+            secretName: {{ .Values.server.managerApi.auth.existingSecret | default (include "xiaozhi.componentName" (dict "ctx" . "component" "server-config")) }}
         {{- end }}
         {{- if .Values.server.model.enabled }}
         - name: model

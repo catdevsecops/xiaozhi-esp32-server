@@ -49,18 +49,74 @@ server:
       size: 2Gi
       # -- Use an existing claim instead of creating one.
       existingClaim: ""
+  # -- Initial data/.config.yaml bootstrap (manager-api mode).
+  #
+  #    The server crashes on boot if data/.config.yaml is missing. When
+  #    enabled, the chart renders a ConfigMap with the minimal config (the
+  #    manager-api URL defaults to the in-cluster web service) and an
+  #    idempotent initContainer writes it into the data PV ONLY if the file
+  #    does not already exist — so runtime writes and manual edits survive.
+  #    The manager-api secret is kept OUT of the ConfigMap, in a Secret.
+  managerApi:
+    enabled: true
+    # -- manager-api URL the server uses to pull its config. Empty = derive
+    #    from the in-cluster web service (http://<web-svc>:<port>/xiaozhi).
+    #    This is the INTERNAL wiring — not the WSS/OTA URL handed to devices.
+    url: ""
+    # -- The server.secret from the manager-api 参数管理 page. It changes on
+    #    every from-scratch deploy of the manager-api, so there is no default.
+    auth:
+      # -- The secret value. Rendered into a chart-managed Secret. Required
+      #    unless existingSecret is set. Supply via --set / ArgoCD, never commit.
+      secret: ""
+      # -- Reference a Secret you manage out-of-band instead (preferred for
+      #    production, e.g. an ExternalSecret). Takes precedence over `secret`.
+      existingSecret: ""
+      # -- Key, inside whichever Secret is used, that holds the manager-api secret.
+      secretKey: manager-api-secret
   # -- SenseVoiceSmall model file mount. The model.pt is large and must be
   #    supplied out-of-band (initContainer/download, baked image, or a
-  #    pre-populated PVC). Set enabled=false to skip the mount.
+  #    pre-populated PVC). The typical install (manager-api + ASR via API)
+  #    does NOT need a local model, so this defaults to false — enabling it
+  #    without supplying model.pt leaves the server in CrashLoopBackOff.
   model:
-    enabled: true
+    enabled: false
     mountPath: /opt/xiaozhi-esp32-server/models/SenseVoiceSmall
+    # -- Optional initContainer that downloads model.pt into the model PV at
+    #    first boot, instead of a manual kubectl cp. Only runs when model.enabled
+    #    is true, and skips if the file is already present (idempotent).
+    download:
+      # SenseVoiceSmall model.pt. ModelScope serves it as a direct download
+      # (~893MB) — see docs/Deployment_all.md (线路一/阿里魔搭). Baidu Pan
+      # (线路二) needs manual extraction and can't be automated.
+      url: https://modelscope.cn/models/iic/SenseVoiceSmall/resolve/master/model.pt
+      # -- Image providing curl for the download initContainer.
+      image: curlimages/curl:8.11.1
     persistence:
       storageClassName: ""
       accessModes:
         - ReadWriteOnce
       size: 2Gi
       existingClaim: ""
+  # -- Probes. Without a readiness gate a half-dead pod still gets traffic and
+  #    the rollout reports healthy while the process is crashing. TCP on the WS
+  #    port is the cheapest signal the server is actually listening.
+  livenessProbe:
+    enabled: true
+    tcpSocket:
+      port: ws
+    initialDelaySeconds: 30
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    enabled: true
+    tcpSocket:
+      port: ws
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
   nodeSelector: {}
   tolerations: []
   affinity: {}
