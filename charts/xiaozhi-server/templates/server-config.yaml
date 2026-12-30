@@ -1,0 +1,27 @@
+{{- if and .Values.server.enabled .Values.server.managerApi.enabled }}
+{{- /*
+  Minimal data/.config.yaml for manager-api mode. Everything else (modules,
+  prompt, wake words) lives in the DB and is served by the manager-api.
+  The manager-api.secret is intentionally NOT here — it lives in a Secret and
+  is stitched in by the bootstrap initContainer. The URL defaults to the
+  in-cluster web service (internal wiring, NOT the WSS/OTA URL given to devices).
+*/ -}}
+{{- $url := .Values.server.managerApi.url | default (printf "http://%s:%v/xiaozhi" (include "xiaozhi.web.serviceName" .) .Values.web.service.port) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "xiaozhi.componentName" (dict "ctx" . "component" "server-config") }}
+  labels:
+    {{- include "xiaozhi.labels" . | nindent 4 }}
+    {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "server") | nindent 4 }}
+data:
+  # Rendered without the secret; the initContainer appends manager-api.secret
+  # from the Secret and writes the final file to the data PV if absent.
+  config-base.yaml: |
+    server:
+      ip: 0.0.0.0
+      port: {{ .Values.server.service.wsPort }}
+      http_port: {{ .Values.server.service.httpPort }}
+    manager-api:
+      url: {{ $url }}
+{{- end }}

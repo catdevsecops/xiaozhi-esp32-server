@@ -57,6 +57,16 @@ spec:
               value: {{ .Values.global.timezone | quote }}
             - name: XIAOZHI_SHARED_MCP_BASE_URL
               value: {{ .Values.web.sharedMcpBaseUrl | default (printf "http://%s:%v" (include "xiaozhi.server.serviceName" .) .Values.server.service.httpPort) | quote }}
+            {{- with .Values.web.seed.lang }}
+            # Liquibase seed language (first-deploy only); resolved into liquibase.contexts.
+            - name: SEED_LANG
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.web.seed.asr }}
+            # Liquibase ASR seed selector (first-deploy only); SEED_ASR_API flips to API ASR.
+            - name: SEED_ASR
+              value: {{ . | quote }}
+            {{- end }}
             - name: SPRING_DATASOURCE_DRUID_URL
               value: "jdbc:mysql://{{ include "xiaozhi.mysql.serviceName" . }}:{{ .Values.mysql.service.port }}/{{ .Values.mysql.auth.database }}?useUnicode=true&characterEncoding=UTF-8&serverTimezone={{ .Values.global.timezone }}&nullCatalogMeansCurrent=true&connectTimeout=30000&socketTimeout=30000&autoReconnect=true&failOverReadOnly=false&maxReconnects=10"
             - name: SPRING_DATASOURCE_DRUID_USERNAME

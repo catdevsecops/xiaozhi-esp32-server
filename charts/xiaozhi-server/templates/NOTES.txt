@@ -18,8 +18,20 @@ Reach the control console (智控台):
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "xiaozhi.web.serviceName" . }} {{ .Values.web.service.port }}:{{ .Values.web.service.port }}
   open http://127.0.0.1:{{ .Values.web.service.port }}
 
+{{- if and .Values.server.enabled .Values.server.managerApi.enabled }}
+
+manager-api bootstrap: an initContainer writes data/.config.yaml on first boot
+pointing the server at {{ .Values.server.managerApi.url | default (printf "http://%s:%v/xiaozhi" (include "xiaozhi.web.serviceName" .) .Values.web.service.port) }}
+(internal wiring — NOT the WSS/OTA URL devices use). It never overwrites an
+existing file, so manual edits survive. If the manager-api was redeployed from
+scratch its server.secret changed: update server.managerApi.auth.secret and
+delete the stale data/.config.yaml so the initContainer re-bootstraps it.
+{{- end }}
 {{- if .Values.server.model.enabled }}
 
 NOTE: the SenseVoiceSmall model file must be present on the server-model PVC
 at {{ .Values.server.model.mountPath }}/model.pt before the server is usable.
+{{- if not .Values.server.model.download.url }}
+Supply it out-of-band, or set server.model.download.url for an automatic fetch.
+{{- end }}
 {{- end }}

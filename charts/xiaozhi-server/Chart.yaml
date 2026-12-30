@@ -6,7 +6,7 @@ type: application
 # Chart SemVer. MUST be bumped on every change to the chart — the release
 # workflow publishes ghcr.io/<owner>/charts/xiaozhi-server:<version> and will
 # refuse to overwrite an existing tag, so an un-bumped version is a no-op.
-version: 0.1.0
+version: 0.3.0
 # Upstream application version this chart tracks (image tag family).
 appVersion: "server_latest"
 home: https://github.com/catdevsecops/xiaozhi-esp32-server
