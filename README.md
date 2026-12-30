@@ -356,6 +356,73 @@ Websocket接口地址: wss://2662r3426b.vicp.fun/xiaozhi/v1/
 | <img src="./docs/images/logo_qinren.png" width="160"> | [西安勤人信息科技](https://www.029app.com/) | 感谢[西安勤人信息科技](https://www.029app.com/)深化本项目视觉体系，确保整体设计风格在多场景应用中的一致性和扩展性 |
 | <img src="./docs/images/logo_contributors.png" width="160"> | [代码贡献者](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors) | 感谢[所有代码贡献者](https://github.com/xinnan-tech/xiaozhi-esp32-server/graphs/contributors)贡献者，你们的付出让项目更加健壮和强大。 |
 
+---
+
+## Deploying in English / Portuguese 🌍 (fork guide)
+
+> This section applies to the **[catdevsecops fork](https://github.com/catdevsecops/xiaozhi-esp32-server)**. Upstream ships Chinese-only seed data; this fork adds selectable English (`en`) and Brazilian Portuguese (`pt`) seeds and publishes its own images. **Se você quer implantar o projeto em inglês ou português, siga este manual.**
+
+The whole system is Chinese by default. Two things make it English/Portuguese:
+
+1. **`SEED_LANG`** (`en` | `pt`) — picks the language for the DB-sourced data (model/provider names, dict labels, parameter descriptions, persona names). It is a **Liquibase context evaluated only on the FIRST deploy**, when the manager-api seeds an empty database. Changing it later does nothing on a database that was already seeded.
+2. **The fork's images** — the server/web images that carry the UI translations and the extra seeds. The chart defaults to the **upstream** image, so you override it with the fork's.
+
+Use the images/chart from the **latest stable fork release** (see [Releases](https://github.com/catdevsecops/xiaozhi-esp32-server/releases); tags look like `vX.Y.Z-YYYYMMDD`). Replace `<REL>` below with that tag's version, e.g. `server_0.9.9-20261230`.
+
+### Option A — docker-compose
+
+Start from upstream's full-stack guide ([`docs/Deployment_all.md`](./docs/Deployment_all.md)) and change two things in your `docker-compose_all.yml`:
+
+```yaml
+services:
+  xiaozhi-esp32-server:
+    # fork image instead of ghcr.io/xinnan-tech/...:server_latest
+    image: ghcr.io/catdevsecops/xiaozhi-esp32-server:server_<REL>
+  xiaozhi-esp32-server-web:
+    image: ghcr.io/catdevsecops/xiaozhi-esp32-server:web_<REL>
+    environment:
+      # pt for Brazilian Portuguese, en for English. Must be set BEFORE the
+      # first start (first boot seeds the DB). zh = upstream default.
+      - SEED_LANG=pt
+```
+
+Then bring it up on a **fresh** database (`docker compose -f docker-compose_all.yml up -d`). On a database that was already seeded in Chinese, re-seeding won't happen — start clean, or apply the language changeSets manually.
+
+### Option B — Helm chart (Kubernetes)
+
+The fork publishes the chart as an OCI artifact. Override the images (the chart defaults to the upstream image on purpose) and set the web seed language:
+
+```yaml
+# values-i18n.yaml
+server:
+  image:
+    repository: ghcr.io/catdevsecops/xiaozhi-esp32-server
+    tag: server_<REL>
+web:
+  image:
+    repository: ghcr.io/catdevsecops/xiaozhi-esp32-server
+    tag: web_<REL>
+  # First-deploy seed language: "" (zh) | en | pt
+  seed:
+    lang: pt
+```
+
+```bash
+helm upgrade --install xiaozhi \
+  oci://ghcr.io/catdevsecops/charts/xiaozhi-server \
+  -f values-i18n.yaml
+# plus the required secrets — see charts/xiaozhi-server/README.md
+```
+
+`web.seed.lang` is injected as the `SEED_LANG` env the manager-api resolves into its Liquibase contexts; `web.seed.asr` likewise flips the default ASR to the API-based one. See [`charts/xiaozhi-server/README.md`](./charts/xiaozhi-server/README.md) for the full value reference and the mandatory secrets.
+
+### Already deployed in Chinese?
+
+`SEED_LANG` only acts on first seed. For an existing (Chinese) database, apply the language changeSets by hand — the `en`/`pt` SQL lives under
+[`main/manager-api/src/main/resources/db/changelog/`](./main/manager-api/src/main/resources/db/changelog/) (`2026122412xx.sql` and `2026123013xx.sql`). They are additive `UPDATE`s keyed by stable ids and safe to re-run.
+
+---
+
 
 <a href="https://www.star-history.com/?repos=xinnan-tech%2Fxiaozhi-esp32-server&type=date&legend=top-left">
  <picture>
