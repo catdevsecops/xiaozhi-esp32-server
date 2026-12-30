@@ -846,6 +846,25 @@ databaseChangeLog:
         - sqlFile:
             encoding: utf8
             path: classpath:db/changelog/202612301301.sql
+  # Language seed coverage completion (9 missing provider names, 2 ASR/TTS
+  # mislabel fixes, remaining user-facing sys_params). Separate changeSets so
+  # they also patch databases already seeded before this.
+  - changeSet:
+      id: 202612301302
+      author: claytonsilva
+      context: pt
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612301302.sql
+  - changeSet:
+      id: 202612301303
+      author: claytonsilva
+      context: en
+      changes:
+        - sqlFile:
+            encoding: utf8
+            path: classpath:db/changelog/202612301303.sql
   # ASR seed default (SEED_ASR_API). Context-gated: only runs when SEED_ASR_API
   # is active, flipping the agent-template ASR default from local FunASR to the
   # API-based ASR_OpenaiASR. Default deploys keep the upstream FunASR default.
