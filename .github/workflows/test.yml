@@ -105,3 +105,76 @@ jobs:
           npm run test:contract
           npm run test:unit
           npm run build
+
+  helm:
+    name: Helm chart (xiaozhi-server)
+    runs-on: ubuntu-latest
+    env:
+      CHART_DIR: charts/xiaozhi-server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.18.4
+
+      # Structure/metadata checks (same as the release workflow's gate).
+      - name: Lint chart
+        run: helm lint "${CHART_DIR}"
+
+      # Rendering is what catches the real breakage (bad template logic,
+      # malformed YAML) that lint alone lets through. Render the key scenarios.
+      - name: Render — default (chart-managed secrets)
+        run: |
+          helm template ci "${CHART_DIR}" \
+            --set mysql.auth.rootPassword=ci-pass \
+            --set server.managerApi.auth.secret=ci-secret \
+            > /tmp/default.yaml
+          test -s /tmp/default.yaml
+
+      - name: Render — existingSecret + local model + External Secrets
+        run: |
+          helm template ci "${CHART_DIR}" \
+            --set mysql.auth.existingSecret=my-mysql-secret \
+            --set server.managerApi.auth.existingSecret=my-server-secret \
+            --set server.model.enabled=true \
+            > /tmp/variant.yaml
+          test -s /tmp/variant.yaml
+
+      # The chart must FAIL rendering when no secret source is given — this is
+      # the "no insecure default" contract. A passing render here is a bug.
+      - name: Guard — missing manager-api secret must fail
+        run: |
+          if helm template ci "${CHART_DIR}" \
+               --set mysql.auth.rootPassword=ci-pass >/dev/null 2>&1; then
+            echo "::error::render succeeded without server.managerApi.auth.secret — the required-secret guard is broken"
+            exit 1
+          fi
+          echo "OK: render fails without a manager-api secret, as expected."
+
+      - name: Guard — missing MySQL password must fail
+        run: |
+          if helm template ci "${CHART_DIR}" \
+               --set server.managerApi.auth.secret=ci-secret >/dev/null 2>&1; then
+            echo "::error::render succeeded without a MySQL password — the required-secret guard is broken"
+            exit 1
+          fi
+          echo "OK: render fails without a MySQL password, as expected."
+
+      # Validate the rendered manifests against the Kubernetes API schemas.
+      - name: Install kubeconform
+        run: |
+          curl -fsSL -o kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xzf kubeconform.tar.gz kubeconform
+          sudo install kubeconform /usr/local/bin/
+
+      - name: Validate rendered manifests (kubeconform)
+        run: |
+          for f in /tmp/default.yaml /tmp/variant.yaml; do
+            echo "== validating $f =="
+            # ExternalSecret is a CRD, not in the core schemas — skip it.
+            kubeconform -strict -summary -ignore-missing-schemas \
+              -skip ExternalSecret "$f"
+          done
