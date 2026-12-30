@@ -61,6 +61,16 @@ spec:
         # e.g. the sherpa-onnx Whisper trio) takes precedence over the single `url`.
         - name: download-model
           image: {{ .Values.server.model.download.image }}
+          {{- with .Values.server.model.download.securityContext }}
+          # Run the download as root by default: the model PV is often created
+          # root-owned (0700), and the curl image's non-root UID then cannot
+          # read the existing files (so `-f` never short-circuits) nor write the
+          # downloads (curl exits 23). fsGroup is unreliable on local/hostPath
+          # PVs, so a root securityContext here is the portable fix. Set to {}
+          # to inherit the pod default.
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           command:
             - sh
             - -c
