@@ -33,6 +33,7 @@ from core.utils.report_queue import ReportQueue
 from core.providers.tts.default import DefaultTTS
 from concurrent.futures import ThreadPoolExecutor
 from core.utils.dialogue import Message, Dialogue
+from core.utils.i18n import resolve_language
 from core.providers.asr.dto.dto import InterfaceType
 from core.handle.textHandle import handleTextMessage
 from core.handle.sendAudioHandle import send_tts_message
@@ -1123,6 +1124,10 @@ class ConnectionHandler:
             llm=self.llm,
             summary_memory=self.config.get("summaryMemory", None),
             save_to_file=not self.read_config_from_api,
+            # Resolve the global product language from the ROOT config here:
+            # memory providers only receive their own config block, so they
+            # cannot read server.language themselves.
+            language=resolve_language(self.config),
         )
 
         # 获取记忆总结配置
