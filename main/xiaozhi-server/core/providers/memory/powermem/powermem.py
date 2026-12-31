@@ -16,8 +16,19 @@ import traceback
 from typing import Optional, Dict, Any
 
 from ..base import MemoryProviderBase, logger
+from core.utils.i18n import DEFAULT_LANGUAGE
 
 TAG = __name__
+
+# Localized labels wrapping the query result parts. PowerMem delegates the
+# actual summarization to its own LLM (output language is best-effort), but the
+# wrapper labels injected here are fully under our control, so we localize them
+# to avoid forcing Chinese headers into content the main LLM reads.
+POWERMEM_RESULT_LABELS = {
+    "zh": {"profile": "【用户画像】", "memories": "【相关记忆】"},
+    "en": {"profile": "[User Profile]", "memories": "[Related Memories]"},
+    "pt_BR": {"profile": "[Perfil do Usuário]", "memories": "[Memórias Relacionadas]"},
+}
 
 
 class MemoryProvider(MemoryProviderBase):
@@ -246,12 +257,15 @@ class MemoryProvider(MemoryProviderBase):
                 pass
 
             result_parts = []
+            labels = POWERMEM_RESULT_LABELS.get(
+                self.language, POWERMEM_RESULT_LABELS[DEFAULT_LANGUAGE]
+            )
 
             # If user profile mode is enabled, include user profile in results
             if self.enable_user_profile:
                 profile = await self.get_user_profile()
                 if profile:
-                    result_parts.append(f"【用户画像】\n{profile}")
+                    result_parts.append(f"{labels['profile']}\n{profile}")
 
             # Search memories using PowerMem SDK
             if self.enable_user_profile:
@@ -308,7 +322,7 @@ class MemoryProvider(MemoryProviderBase):
                 # Extract only the formatted strings
                 if memories:
                     memories_str = "\n".join(f"- {memory[1]}" for memory in memories)
-                    result_parts.append(f"【相关记忆】\n{memories_str}")
+                    result_parts.append(f"{labels['memories']}\n{memories_str}")
 
             final_result = "\n\n".join(result_parts)
             logger.bind(tag=TAG).debug(f"Query results: {final_result}")

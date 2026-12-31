@@ -7,6 +7,7 @@ from config.config_loader import get_project_dir
 from config.manage_api_client import generate_and_save_chat_summary
 import asyncio
 from core.utils.util import check_model_key
+from core.utils.i18n import resolve_language, DEFAULT_LANGUAGE
 
 
 # Prompts do resumo de memória de curto prazo, por idioma.
@@ -15,7 +16,8 @@ from core.utils.util import check_model_key
 # Idiomas suportados: zh (prompt ORIGINAL do upstream, preservado verbatim),
 # en, pt_BR. O fallback (vazio/desconhecido) é o original em chinês; pt_BR é
 # escolhido explicitamente via config/env no nosso setup.
-DEFAULT_MEMORY_LANGUAGE = "zh"
+# A resolução de idioma é global (core/utils/i18n.py); o default acompanha-o.
+DEFAULT_MEMORY_LANGUAGE = DEFAULT_LANGUAGE
 
 # Rótulos injetados no payload enviado ao LLM de resumo, por idioma. Precisam
 # acompanhar o idioma do prompt para não enviesar o modelo a outro idioma.
@@ -72,32 +74,33 @@ SHORT_TERM_MEMORY_PROMPTS = {
 
 ## 记忆结构
 输出格式必须为可解析的json字符串，不需要解释、注释和说明，保存记忆时仅从对话提取信息，不要混入示例内容
+注意：JSON的键名必须严格使用下面的英文键名，只有值用中文填写。
 ```json
 {
-  "时空档案": {
-    "身份图谱": {
-      "现用名": "",
-      "特征标记": []
+  "spatiotemporal_archive": {
+    "identity_map": {
+      "current_name": "",
+      "characteristic_markers": []
     },
-    "记忆立方": [
+    "memory_cube": [
       {
-        "事件": "入职新公司",
-        "时间戳": "2024-03-20",
-        "情感值": 0.9,
-        "关联项": ["下午茶"],
-        "保鲜期": 30
+        "event": "入职新公司",
+        "timestamp": "2024-03-20",
+        "emotional_value": 0.9,
+        "related_items": ["下午茶"],
+        "relevance_period_days": 30
       }
     ]
   },
-  "关系网络": {
-    "高频话题": {"职场": 12},
-    "暗线联系": [""]
+  "relationship_network": {
+    "frequent_topics": {"职场": 12},
+    "implicit_connections": [""]
   },
-  "待响应": {
-    "紧急事项": ["需立即处理的任务"],
-    "潜在关怀": ["可主动提供的帮助"]
+  "pending": {
+    "urgent_items": ["需立即处理的任务"],
+    "potential_care": ["可主动提供的帮助"]
   },
-  "高光语录": [
+  "memorable_quotes": [
     "最打动人心的瞬间，强烈的情感表达，user的原话"
   ]
 }
@@ -211,32 +214,34 @@ Fluxo de operação:
 O formato de saída deve ser uma string JSON válida, sem explicações,
 comentários ou observações adicionais. Ao salvar a memória, extraia
 informações apenas da conversa — não misture conteúdo de exemplo.
+Atenção: as CHAVES do JSON devem ser exatamente as chaves em inglês abaixo;
+apenas os VALORES são preenchidos em português.
 ```json
 {
-  "arquivo_espaco_temporal": {
-    "mapa_identidade": {
-      "nome_atual": "",
-      "marcadores_caracteristicos": []
+  "spatiotemporal_archive": {
+    "identity_map": {
+      "current_name": "",
+      "characteristic_markers": []
     },
-    "cubo_memorias": [
+    "memory_cube": [
       {
-        "evento": "começou em um novo emprego",
+        "event": "começou em um novo emprego",
         "timestamp": "2024-03-20",
-        "valor_emocional": 0.9,
-        "itens_relacionados": ["café da tarde"],
-        "periodo_relevancia_dias": 30
+        "emotional_value": 0.9,
+        "related_items": ["café da tarde"],
+        "relevance_period_days": 30
       }
     ]
   },
-  "rede_de_relacoes": {
-    "topicos_frequentes": {"trabalho": 12},
-    "conexoes_implicitas": [""]
+  "relationship_network": {
+    "frequent_topics": {"trabalho": 12},
+    "implicit_connections": [""]
   },
-  "pendencias": {
-    "itens_urgentes": ["tarefa que precisa de atenção imediata"],
-    "cuidados_potenciais": ["ajuda que pode ser oferecida proativamente"]
+  "pending": {
+    "urgent_items": ["tarefa que precisa de atenção imediata"],
+    "potential_care": ["ajuda que pode ser oferecida proativamente"]
   },
-  "frases_marcantes": [
+  "memorable_quotes": [
     "o momento mais tocante, com forte expressão emocional, nas palavras do usuário"
   ]
 }
@@ -245,15 +250,11 @@ informações apenas da conversa — não misture conteúdo de exemplo.
 }
 
 def resolve_memory_language(config=None):
-    """Resolve o idioma da memória: SERVER_LANGUAGE (env) > config server.language
-    > DEFAULT_MEMORY_LANGUAGE. Faz fallback para o default se o idioma pedido
-    não tiver prompt cadastrado."""
-    lang = os.getenv("SERVER_LANGUAGE")
-    if not lang and config:
-        lang = (config.get("server") or {}).get("language")
-    if not lang or lang not in SHORT_TERM_MEMORY_PROMPTS:
-        return DEFAULT_MEMORY_LANGUAGE
-    return lang
+    """Resolve the memory language using the shared global resolver, restricted
+    to the languages this provider actually has prompts for. Kept as a thin
+    wrapper for callers/tests; the provider itself uses self.language (resolved
+    once in MemoryProviderBase)."""
+    return resolve_language(config, supported=tuple(SHORT_TERM_MEMORY_PROMPTS))
 
 
 def get_memory_prompt(language):
@@ -292,7 +293,9 @@ class MemoryProvider(MemoryProviderBase):
         self.short_memory = ""
         self.save_to_file = True
         self.memory_path = get_project_dir() + "data/.memory.yaml"
-        self.language = resolve_memory_language(config)
+        # self.language comes from MemoryProviderBase (global resolver). The
+        # label/prompt lookups below fall back to DEFAULT_MEMORY_LANGUAGE for
+        # any language without a translation, so no extra resolution is needed.
         self.load_memory(summary_memory)
 
     def init_memory(
