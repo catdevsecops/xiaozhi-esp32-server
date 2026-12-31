@@ -20,6 +20,10 @@ spec:
         {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "web") | nindent 8 }}
     spec:
       {{- include "xiaozhi.imagePullSecrets" . | nindent 6 }}
+      {{- with .Values.web.securityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       initContainers:
         # compose had depends_on: {db, redis} with condition: service_healthy.
         # Reproduce that ordering by waiting for the backing services to resolve.
@@ -49,6 +53,10 @@ spec:
         - name: web
           image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
           imagePullPolicy: {{ .Values.web.image.pullPolicy }}
+          {{- with .Values.web.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: console
               containerPort: {{ .Values.web.service.port }}
