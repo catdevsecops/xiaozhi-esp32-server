@@ -25,7 +25,7 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or (and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled) (and .Values.server.model.enabled .Values.server.model.download.url) }}
+      {{- if or (and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled) (and .Values.server.model.enabled (or .Values.server.model.download.url .Values.server.model.download.files)) }}
       initContainers:
         {{- if and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled }}
         # Idempotently bootstrap data/.config.yaml for manager-api mode. Writes
@@ -55,15 +55,38 @@ spec:
             - name: manager-secret
               mountPath: /secret
         {{- end }}
-        {{- if and .Values.server.model.enabled .Values.server.model.download.url }}
-        # Optional reproducible model.pt download, in place of a manual kubectl cp.
+        {{- if and .Values.server.model.enabled (or .Values.server.model.download.url .Values.server.model.download.files) }}
+        # Optional reproducible model download, in place of a manual kubectl cp.
+        # Each file is skipped if already present (idempotent). `files` (multi-file,
+        # e.g. the sherpa-onnx Whisper trio) takes precedence over the single `url`.
         - name: download-model
           image: {{ .Values.server.model.download.image }}
+          {{- with .Values.server.model.download.securityContext }}
+          # Run the download as root by default: the model PV is often created
+          # root-owned (0700), and the curl image's non-root UID then cannot
+          # read the existing files (so `-f` never short-circuits) nor write the
+          # downloads (curl exits 23). fsGroup is unreliable on local/hostPath
+          # PVs, so a root securityContext here is the portable fix. Set to {}
+          # to inherit the pod default.
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           command:
             - sh
             - -c
             - |
               set -eu
+              {{- if .Values.server.model.download.files }}
+              {{- range .Values.server.model.download.files }}
+              target={{ $.Values.server.model.mountPath }}/{{ .name }}
+              if [ -f "$target" ]; then
+                echo "{{ .name }} already present, skipping download."
+              else
+                echo "Downloading {{ .name }} from {{ .url }}"
+                curl -fsSL -o "$target" {{ .url | quote }}
+              fi
+              {{- end }}
+              {{- else }}
               target={{ .Values.server.model.mountPath }}/model.pt
               if [ -f "$target" ]; then
                 echo "model.pt already present, skipping download."
@@ -71,6 +94,7 @@ spec:
               fi
               echo "Downloading model.pt from {{ .Values.server.model.download.url }}"
               curl -fsSL -o "$target" {{ .Values.server.model.download.url | quote }}
+              {{- end }}
           volumeMounts:
             - name: model
               mountPath: {{ .Values.server.model.mountPath }}
