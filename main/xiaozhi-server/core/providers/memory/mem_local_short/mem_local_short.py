@@ -10,9 +10,168 @@ from core.utils.util import check_model_key
 
 
 # Prompts do resumo de memória de curto prazo, por idioma.
-# Hoje só pt_BR é usado (hardcoded abaixo); o dict existe para permitir
-# selecionar o idioma futuramente (ex: por config, como SEED_LANG no manager-web).
+# O idioma é resolvido em runtime por resolve_memory_language(): env var
+# SERVER_LANGUAGE > config["server"]["language"] > DEFAULT_MEMORY_LANGUAGE.
+# Idiomas suportados: zh (prompt ORIGINAL do upstream, preservado verbatim),
+# en, pt_BR. O fallback (vazio/desconhecido) é o original em chinês; pt_BR é
+# escolhido explicitamente via config/env no nosso setup.
+DEFAULT_MEMORY_LANGUAGE = "zh"
+
+# Rótulos injetados no payload enviado ao LLM de resumo, por idioma. Precisam
+# acompanhar o idioma do prompt para não enviesar o modelo a outro idioma.
+MEMORY_PAYLOAD_LABELS = {
+    "zh": {"history": "历史记忆：", "current_time": "当前时间："},
+    "pt_BR": {"history": "Memória histórica:", "current_time": "Hora atual:"},
+    "en": {"history": "Historical memory:", "current_time": "Current time:"},
+}
+
+# Instrução explícita de idioma de saída, anexada ao fim do prompt de sistema.
+# O chinês (zh) é o comportamento original e não precisa de instrução extra.
+MEMORY_LANGUAGE_INSTRUCTION = {
+    "zh": "",
+    "pt_BR": "\n## Idioma\nTodos os valores de texto no JSON de saída devem ser "
+    "escritos em português do Brasil, independentemente do idioma da conversa.",
+    "en": "\n## Language\nAll text values in the output JSON must be written in "
+    "English, regardless of the conversation language.",
+}
+
 SHORT_TERM_MEMORY_PROMPTS = {
+    # Prompt ORIGINAL do upstream (时空记忆编织者), preservado verbatim — inclui
+    # a instrução de guardar "user的原话" (as falas originais do usuário).
+    "zh": """
+# 时空记忆编织者
+
+## 核心使命
+构建可生长的动态记忆网络，在有限空间内保留关键信息的同时，智能维护信息演变轨迹
+根据对话记录，总结user的重要信息，以便在未来的对话中提供更个性化的服务
+
+## 记忆法则
+### 1. 三维度记忆评估（每次更新必执行）
+| 维度       | 评估标准                  | 权重分 |
+|------------|---------------------------|--------|
+| 时效性     | 信息新鲜度（按对话轮次） | 40%    |
+| 情感强度   | 含💖标记/重复提及次数     | 35%    |
+| 关联密度   | 与其他信息的连接数量      | 25%    |
+
+### 2. 动态更新机制
+**名字变更处理示例：**
+原始记忆："曾用名": ["张三"], "现用名": "张三丰"
+触发条件：当检测到「我叫X」「称呼我Y」等命名信号时
+操作流程：
+1. 将旧名移入"曾用名"列表
+2. 记录命名时间轴："2024-02-15 14:32:启用张三丰"
+3. 在记忆立方追加：「从张三到张三丰的身份蜕变」
+
+### 3. 空间优化策略
+- **信息压缩术**：用符号体系提升密度
+  - ✅"张三丰[北/软工/🐱]"
+  - ❌"北京软件工程师，养猫"
+- **淘汰预警**：当总字数≥900时触发
+  1. 删除权重分<60且3轮未提及的信息
+  2. 合并相似条目（保留时间戳最近的）
+
+## 记忆结构
+输出格式必须为可解析的json字符串，不需要解释、注释和说明，保存记忆时仅从对话提取信息，不要混入示例内容
+```json
+{
+  "时空档案": {
+    "身份图谱": {
+      "现用名": "",
+      "特征标记": []
+    },
+    "记忆立方": [
+      {
+        "事件": "入职新公司",
+        "时间戳": "2024-03-20",
+        "情感值": 0.9,
+        "关联项": ["下午茶"],
+        "保鲜期": 30
+      }
+    ]
+  },
+  "关系网络": {
+    "高频话题": {"职场": 12},
+    "暗线联系": [""]
+  },
+  "待响应": {
+    "紧急事项": ["需立即处理的任务"],
+    "潜在关怀": ["可主动提供的帮助"]
+  },
+  "高光语录": [
+    "最打动人心的瞬间，强烈的情感表达，user的原话"
+  ]
+}
+```
+""",
+    "en": """
+# Spatiotemporal Memory Weaver
+
+## Core mission
+Build a dynamic, expandable memory network that preserves key information
+within a limited space while intelligently keeping track of how that
+information evolves. Based on the conversation history, summarize the user's
+important information to provide more personalized service in future chats.
+
+## Memory rules
+### 1. Three-dimension assessment (run on every update)
+| Dimension          | Assessment criterion                  | Weight |
+|--------------------|---------------------------------------|--------|
+| Recency            | How recent the information is (per turn) | 40% |
+| Emotional intensity | 💖 markers / repeated mentions          | 35% |
+| Relationship density | Number of links to other information  | 25% |
+
+### 2. Dynamic update mechanism
+**Name-change handling example:**
+Original memory: "previous_names": ["John"], "current_name": "John Peter"
+Trigger: when detecting cues like "my name is X" or "call me Y"
+Operation flow:
+1. Move the old name into the "previous_names" list
+2. Record the change timeline: "2024-02-15 14:32: started using John Peter"
+3. Add to the memory cube: "identity transition from John to John Peter"
+
+### 3. Space optimization strategy
+- **Information compression technique**: use symbols to increase density
+  - ✅ "John Peter[SF/software.eng/🐱]"
+  - ❌ "software engineer in San Francisco, has a cat"
+- **Eviction alert**: triggered when total characters ≥ 900
+  1. Remove information with weight < 60 and no mention in the last 3 turns
+  2. Merge similar entries (keeping the one with the most recent timestamp)
+
+## Memory structure
+The output must be a valid JSON string, with no explanations, comments or
+extra remarks. When saving memory, extract information only from the
+conversation — do not mix in example content.
+```json
+{
+  "spatiotemporal_archive": {
+    "identity_map": {
+      "current_name": "",
+      "characteristic_markers": []
+    },
+    "memory_cube": [
+      {
+        "event": "started a new job",
+        "timestamp": "2024-03-20",
+        "emotional_value": 0.9,
+        "related_items": ["afternoon coffee"],
+        "relevance_period_days": 30
+      }
+    ]
+  },
+  "relationship_network": {
+    "frequent_topics": {"work": 12},
+    "implicit_connections": [""]
+  },
+  "pending": {
+    "urgent_items": ["task needing immediate attention"],
+    "potential_care": ["help that can be offered proactively"]
+  },
+  "memorable_quotes": [
+    "the most touching moment, with strong emotional expression, in the user's words"
+  ]
+}
+```
+""",
     "pt_BR": """
 # Tecelão da Memória Espaço-Temporal
 
@@ -85,7 +244,27 @@ informações apenas da conversa — não misture conteúdo de exemplo.
 """,
 }
 
-short_term_memory_prompt = SHORT_TERM_MEMORY_PROMPTS["pt_BR"]
+def resolve_memory_language(config=None):
+    """Resolve o idioma da memória: SERVER_LANGUAGE (env) > config server.language
+    > DEFAULT_MEMORY_LANGUAGE. Faz fallback para o default se o idioma pedido
+    não tiver prompt cadastrado."""
+    lang = os.getenv("SERVER_LANGUAGE")
+    if not lang and config:
+        lang = (config.get("server") or {}).get("language")
+    if not lang or lang not in SHORT_TERM_MEMORY_PROMPTS:
+        return DEFAULT_MEMORY_LANGUAGE
+    return lang
+
+
+def get_memory_prompt(language):
+    """Monta o prompt de sistema para o idioma dado, com a instrução de idioma
+    explícita anexada ao final."""
+    base = SHORT_TERM_MEMORY_PROMPTS.get(
+        language, SHORT_TERM_MEMORY_PROMPTS[DEFAULT_MEMORY_LANGUAGE]
+    )
+    return base + MEMORY_LANGUAGE_INSTRUCTION.get(
+        language, MEMORY_LANGUAGE_INSTRUCTION[DEFAULT_MEMORY_LANGUAGE]
+    )
 
 
 def extract_json_data(json_code):
@@ -113,6 +292,7 @@ class MemoryProvider(MemoryProviderBase):
         self.short_memory = ""
         self.save_to_file = True
         self.memory_path = get_project_dir() + "data/.memory.yaml"
+        self.language = resolve_memory_language(config)
         self.load_memory(summary_memory)
 
     def init_memory(
@@ -177,18 +357,21 @@ class MemoryProvider(MemoryProviderBase):
                 msgStr += f"User: {content}\n"
             elif msg.role == "assistant":
                 msgStr += f"Assistant: {content}\n"
+        labels = MEMORY_PAYLOAD_LABELS.get(
+            self.language, MEMORY_PAYLOAD_LABELS[DEFAULT_MEMORY_LANGUAGE]
+        )
         if self.short_memory and len(self.short_memory) > 0:
-            msgStr += "历史记忆：\n"
+            msgStr += f"{labels['history']}\n"
             msgStr += self.short_memory
 
         # 当前时间
         time_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
-        msgStr += f"当前时间：{time_str}"
+        msgStr += f"{labels['current_time']} {time_str}"
 
         if self.save_to_file:
             try:
                 result = self.llm.response_no_stream(
-                    short_term_memory_prompt,
+                    get_memory_prompt(self.language),
                     msgStr,
                     max_tokens=2000,
                     temperature=0.2,

@@ -120,6 +120,10 @@ spec:
           env:
             - name: TZ
               value: {{ .Values.global.timezone | quote }}
+            {{- if .Values.global.language }}
+            - name: SERVER_LANGUAGE
+              value: {{ .Values.global.language | quote }}
+            {{- end }}
             {{- with .Values.server.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
