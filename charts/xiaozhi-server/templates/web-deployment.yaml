@@ -57,8 +57,9 @@ spec:
               value: {{ .Values.global.timezone | quote }}
             - name: XIAOZHI_SHARED_MCP_BASE_URL
               value: {{ .Values.web.sharedMcpBaseUrl | default (printf "http://%s:%v" (include "xiaozhi.server.serviceName" .) .Values.server.service.httpPort) | quote }}
-            {{- with .Values.web.seed.lang }}
+            {{- with (include "xiaozhi.seedLang" .) }}
             # Liquibase seed language (first-deploy only); resolved into liquibase.contexts.
+            # Derived from the single global.language knob (see _helpers.tpl).
             - name: SEED_LANG
               value: {{ . | quote }}
             {{- end }}

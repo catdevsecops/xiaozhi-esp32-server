@@ -78,6 +78,23 @@ Service name helpers — stable DNS names used for inter-component wiring.
 {{- end -}}
 
 {{/*
+Seed language for manager-api (SEED_LANG), derived from the single
+global.language knob. Explicit web.seed.lang wins (advanced override).
+Mapping: pt_BR -> pt, en -> en, zh/"" -> "" (empty = Liquibase seed default zh).
+Returns an empty string when nothing should be injected.
+*/}}
+{{- define "xiaozhi.seedLang" -}}
+{{- if .Values.web.seed.lang -}}
+{{- .Values.web.seed.lang -}}
+{{- else -}}
+{{- $lang := .Values.global.language | default "" -}}
+{{- if eq $lang "pt_BR" -}}pt
+{{- else if eq $lang "en" -}}en
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Image pull secrets block.
 */}}
 {{- define "xiaozhi.imagePullSecrets" -}}

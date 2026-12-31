@@ -6,11 +6,16 @@
 global:
   # -- Timezone injected as TZ env var into every container.
   timezone: Asia/Shanghai
-  # -- Server language for locally generated content (e.g. memory summaries),
-  #    injected as the SERVER_LANGUAGE env var into the server container.
-  #    Supported: zh (upstream original) | en | pt_BR.
-  #    Empty "" omits the env var, so the server falls back to zh (the upstream
-  #    original). Set explicitly (e.g. pt_BR) to override. We default to pt_BR.
+  # -- SINGLE SOURCE OF TRUTH for the product's human language. Drives every
+  #    component's language so you set it in ONE place:
+  #      * server  -> SERVER_LANGUAGE env (locally generated content, e.g.
+  #        memory summaries). Empty omits it -> server falls back to zh.
+  #      * manager-api -> SEED_LANG env (first-deploy DB seed), mapped via
+  #        xiaozhi.seedLang: pt_BR -> pt, en -> en, zh/"" -> "" (seed default zh).
+  #    Supported: zh (upstream original) | en | pt_BR. We default to pt_BR.
+  #    NOTE: per-provider ASR recognition / TTS voice languages are NOT driven
+  #    by this; those stay in the server config.yaml (input/output voice ≠
+  #    product language).
   language: pt_BR
   # -- Image pull secrets used by every component (list of {name: ...}).
   imagePullSecrets: []
@@ -182,7 +187,10 @@ web:
   #    defaults (SEED_LANG=zh, FunASR ASR). Set via values/ArgoCD — no need to
   #    mount application.yml.
   seed:
-    # -- Seed language: "" (image default zh) | en | pt.
+    # -- ADVANCED OVERRIDE for the DB seed language. Normally leave empty and
+    #    use global.language instead (it maps pt_BR->pt, en->en, zh->""). Set
+    #    this only to decouple the seed language from global.language.
+    #    Accepted raw values: "" | en | pt.
     lang: ""
     # -- ASR default: "" (FunASR) | SEED_ASR_API (flip templates to API ASR).
     asr: ""
