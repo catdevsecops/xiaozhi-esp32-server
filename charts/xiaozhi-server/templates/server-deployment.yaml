@@ -25,8 +25,37 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or (and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled) (and .Values.server.model.enabled (or .Values.server.model.download.url .Values.server.model.download.files)) }}
+      {{- if or (and .Values.server.fixPermissions.enabled .Values.server.persistence.data.enabled) (and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled) (and .Values.server.model.enabled (or .Values.server.model.download.url .Values.server.model.download.files)) }}
       initContainers:
+        {{- if and .Values.server.fixPermissions.enabled .Values.server.persistence.data.enabled }}
+        # Chown the persisted volumes to the non-root runtime UID BEFORE any
+        # other init/main container touches them. Runs as root; required on
+        # local/hostPath PVs where fsGroup is ignored. Idempotent. Must be the
+        # first initContainer so the (non-root) bootstrap step below can write.
+        - name: fix-permissions
+          image: {{ .Values.server.fixPermissions.image }}
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              chown -R {{ .Values.server.fixPermissions.uid }}:{{ .Values.server.fixPermissions.gid }} /data
+              chmod 0775 /data
+              {{- if .Values.server.model.enabled }}
+              chown -R {{ .Values.server.fixPermissions.uid }}:{{ .Values.server.fixPermissions.gid }} /model
+              chmod 0775 /model
+              {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- if .Values.server.model.enabled }}
+            - name: model
+              mountPath: /model
+            {{- end }}
+        {{- end }}
         {{- if and .Values.server.managerApi.enabled .Values.server.persistence.data.enabled }}
         # Idempotently bootstrap data/.config.yaml for manager-api mode. Writes
         # the file ONLY if it is absent, so runtime writes and manual edits are
