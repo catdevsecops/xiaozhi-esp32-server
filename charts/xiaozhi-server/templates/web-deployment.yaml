@@ -25,6 +25,26 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
+        {{- if and .Values.web.fixPermissions.enabled .Values.web.persistence.enabled }}
+        # Chown the /uploadfile PV to the non-root runtime UID before the web
+        # container starts. Runs as root; required on local/hostPath PVs where
+        # fsGroup is ignored. Idempotent. First initContainer so uploads work.
+        - name: fix-permissions
+          image: {{ .Values.web.fixPermissions.image }}
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              chown -R {{ .Values.web.fixPermissions.uid }}:{{ .Values.web.fixPermissions.gid }} /uploadfile
+              chmod 0775 /uploadfile
+          volumeMounts:
+            - name: uploadfile
+              mountPath: /uploadfile
+        {{- end }}
         # compose had depends_on: {db, redis} with condition: service_healthy.
         # Reproduce that ordering by waiting for the backing services to resolve.
         {{- if .Values.mysql.enabled }}

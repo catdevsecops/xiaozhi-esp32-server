@@ -24,7 +24,20 @@ RUN apk update && \
         fontconfig \
         ttf-dejavu \
     && rm -rf /var/cache/apk/* \
-    && mkdir -p /run/nginx /var/log/nginx /var/tmp/nginx /etc/nginx/conf.d
+    && mkdir -p /run/nginx /var/log/nginx /var/tmp/nginx /etc/nginx/conf.d \
+    # Non-root runtime user (UID/GID 1000, matching the server image). nginx
+    # and the Spring Boot jar both run under it, so every path nginx writes to
+    # at runtime (logs, temp buffers, pid) must be owned by it. The app code
+    # and html root are chowned via COPY --chown below, after they are copied.
+    && addgroup -g 1000 xiaozhi \
+    && adduser -D -u 1000 -G xiaozhi xiaozhi \
+    # /uploadfile is where the Spring Boot app persists uploads. The chart
+    # mounts a PVC here (needs fsGroup 1000 to stay writable); creating it in
+    # the image keeps the app writable when run without a mounted volume.
+    && mkdir -p /uploadfile \
+    && chown -R xiaozhi:xiaozhi \
+        /run/nginx /var/log/nginx /var/tmp/nginx /var/lib/nginx /etc/nginx/conf.d \
+        /uploadfile
 
 # 复制项目自带的中文字体
 COPY main/manager-web/public/generator/static/fonts/*.ttf /usr/share/fonts/
@@ -36,15 +49,22 @@ RUN fc-cache -f -v
 COPY docs/docker/nginx.conf /etc/nginx/nginx.conf
 
 # 复制前端构建产物
-COPY --from=web-builder /app/dist /usr/share/nginx/html
+COPY --chown=xiaozhi:xiaozhi --from=web-builder /app/dist /usr/share/nginx/html
 
 # 复制Java后端JAR包
-COPY --from=api-builder /app/target/xiaozhi-esp32-api.jar /app/xiaozhi-esp32-api.jar
+COPY --chown=xiaozhi:xiaozhi --from=api-builder /app/target/xiaozhi-esp32-api.jar /app/xiaozhi-esp32-api.jar
 
 # 暴露端口
 EXPOSE 8002
 
 # 启动脚本
-COPY docs/docker/start.sh /start.sh
-RUN chmod +x /start.sh
+COPY --chown=xiaozhi:xiaozhi docs/docker/start.sh /start.sh
+# start.sh cd's into /app; logback writes ./logs there, so pre-create it
+# owned by the non-root user.
+RUN chmod +x /start.sh \
+    && mkdir -p /app/logs \
+    && chown xiaozhi:xiaozhi /app/logs
+
+# Drop privileges: nginx master + Spring Boot jar both run as the non-root user.
+USER xiaozhi
 CMD ["/start.sh"]

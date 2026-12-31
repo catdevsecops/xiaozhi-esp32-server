@@ -51,23 +51,25 @@ server:
       cpu: "2"
       memory: 2Gi
   # -- Pod-level securityContext. seccomp:unconfined from compose maps to an
-  #    unconfined seccomp profile. You MAY also set `fsGroup` here to have the
-  #    kubelet chown mounted volumes to that group — helpful so a non-root
-  #    server/download can write the model PV. NOTE: fsGroup is NOT honored by
-  #    local/hostPath PVs, so it is not a substitute for
+  #    unconfined seccomp profile. fsGroup 1000 matches the image's `xiaozhi`
+  #    user so the kubelet chowns mounted volumes (data PV) to that group,
+  #    keeping them writable by the non-root server. NOTE: fsGroup is NOT
+  #    honored by local/hostPath PVs, so it is not a substitute for
   #    model.download.securityContext below; prefer that for the download step.
   securityContext:
     seccompProfile:
       type: Unconfined
-  # -- Container-level securityContext for the main server container. Defaults
-  #    are hardening that does NOT depend on the image's UID (always safe).
-  #    runAsNonRoot/runAsUser are intentionally NOT set by default because the
-  #    upstream server image has not been validated to run as non-root and the
-  #    data/model PVs must stay writable — enabling them blindly risks
-  #    CrashLoopBackOff. To go fully non-root: set runAsNonRoot: true +
-  #    runAsUser/runAsGroup to a UID the image and the PVs allow, and set a
-  #    matching fsGroup under securityContext above.
+    fsGroup: 1000
+  # -- Container-level securityContext for the main server container. The
+  #    image ships a non-root `xiaozhi` user (UID/GID 1000) that owns the
+  #    runtime dirs (data, tmp, models, music), so runAsNonRoot is enabled by
+  #    default. Combined with fsGroup above the data PV stays writable. If you
+  #    use a hostPath/local model PV, keep model.download.securityContext at
+  #    root so the download step can write it (the server only reads it).
   containerSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
     allowPrivilegeEscalation: false
     capabilities:
       drop:
@@ -84,6 +86,17 @@ server:
       size: 2Gi
       # -- Use an existing claim instead of creating one.
       existingClaim: ""
+  # -- One-shot root initContainer that chowns the data (and model) PV to the
+  #    non-root runtime UID before the server starts. REQUIRED on local/hostPath
+  #    PVs, where fsGroup is ignored by the kubelet and a root-owned 0700 volume
+  #    would leave the non-root server unable to write (CrashLoopBackOff). On
+  #    CSI/block storage that honors fsGroup you can set enabled: false. Safe
+  #    and idempotent to leave on. uid/gid must match containerSecurityContext.
+  fixPermissions:
+    enabled: true
+    uid: 1000
+    gid: 1000
+    image: busybox:1.36
   # -- Initial data/.config.yaml bootstrap (manager-api mode).
   #
   #    The server crashes on boot if data/.config.yaml is missing. When
@@ -213,12 +226,19 @@ web:
     type: ClusterIP
     # Control console (智控台) port.
     port: 8002
-  # -- Pod-level securityContext for the web/manager-api deployment.
-  securityContext: {}
-  # -- Container-level securityContext. UID-independent hardening by default;
-  #    runAsNonRoot/runAsUser are left unset because the upstream web image is
-  #    not validated to run as non-root (it writes /uploadfile).
+  # -- Pod-level securityContext for the web/manager-api deployment. fsGroup
+  #    1000 matches the image's `xiaozhi` user so the mounted /uploadfile PVC
+  #    is chowned to that group and stays writable by the non-root container.
+  securityContext:
+    fsGroup: 1000
+  # -- Container-level securityContext. The image ships a non-root `xiaozhi`
+  #    user (UID/GID 1000); nginx runs its master unprivileged (pid in /tmp,
+  #    logs/temp dirs owned by the user) and the Spring Boot jar writes
+  #    /uploadfile via the fsGroup above, so runAsNonRoot is enabled.
   containerSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
     allowPrivilegeEscalation: false
     capabilities:
       drop:
@@ -240,6 +260,17 @@ web:
       - ReadWriteOnce
     size: 5Gi
     existingClaim: ""
+  # -- One-shot root initContainer that chowns the /uploadfile PV to the
+  #    non-root runtime UID before the web container starts. REQUIRED on
+  #    local/hostPath PVs (fsGroup is ignored there), where a root-owned 0700
+  #    volume would otherwise make the non-root Spring Boot app fail to write
+  #    uploads. Set enabled: false on CSI/block storage that honors fsGroup.
+  #    uid/gid must match containerSecurityContext.
+  fixPermissions:
+    enabled: true
+    uid: 1000
+    gid: 1000
+    image: busybox:1.36
   nodeSelector: {}
   tolerations: []
   affinity: {}

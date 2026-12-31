@@ -4,7 +4,12 @@
 ARG SERVER_BASE_IMAGE=ghcr.io/xinnan-tech/xiaozhi-esp32-server:server-base
 FROM ${SERVER_BASE_IMAGE}
 
-COPY main/xiaozhi-server .
+# Copy app code owned by the non-root user created in the base image, so the
+# server can write runtime files (config, logs, TTS output) without root.
+COPY --chown=xiaozhi:xiaozhi main/xiaozhi-server .
+
+# Drop privileges: run the server as the unprivileged xiaozhi user (UID 1000).
+USER xiaozhi
 
 # 启动应用
 CMD ["python", "app.py"]
