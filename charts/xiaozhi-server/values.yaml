@@ -8,8 +8,9 @@ global:
   timezone: Asia/Shanghai
   # -- Server language for locally generated content (e.g. memory summaries),
   #    injected as the SERVER_LANGUAGE env var into the server container.
-  #    Supported: zh (upstream original) | en | pt_BR (our default).
-  #    Empty "" leaves the image/config default.
+  #    Supported: zh (upstream original) | en | pt_BR.
+  #    Empty "" omits the env var, so the server falls back to zh (the upstream
+  #    original). Set explicitly (e.g. pt_BR) to override. We default to pt_BR.
   language: pt_BR
   # -- Image pull secrets used by every component (list of {name: ...}).
   imagePullSecrets: []

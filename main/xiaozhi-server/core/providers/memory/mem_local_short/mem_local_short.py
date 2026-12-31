@@ -13,8 +13,9 @@ from core.utils.util import check_model_key
 # O idioma é resolvido em runtime por resolve_memory_language(): env var
 # SERVER_LANGUAGE > config["server"]["language"] > DEFAULT_MEMORY_LANGUAGE.
 # Idiomas suportados: zh (prompt ORIGINAL do upstream, preservado verbatim),
-# en, pt_BR. No nosso setup o default é pt_BR.
-DEFAULT_MEMORY_LANGUAGE = "pt_BR"
+# en, pt_BR. O fallback (vazio/desconhecido) é o original em chinês; pt_BR é
+# escolhido explicitamente via config/env no nosso setup.
+DEFAULT_MEMORY_LANGUAGE = "zh"
 
 # Rótulos injetados no payload enviado ao LLM de resumo, por idioma. Precisam
 # acompanhar o idioma do prompt para não enviesar o modelo a outro idioma.

@@ -29,8 +29,9 @@ server:
   timezone_offset: +8
   # Idioma do servidor para conteúdo gerado localmente (ex.: resumo de memória).
   # Pode ser sobrescrito pela variável de ambiente SERVER_LANGUAGE (tem precedência).
-  # Valores suportados: zh (original upstream), en, pt_BR (padrão no nosso setup).
-  # Idioma desconhecido cai no padrão.
+  # Valores suportados: zh (original upstream), en, pt_BR.
+  # Vazio ou idioma desconhecido cai no fallback zh (comportamento original).
+  # Aqui escolhemos pt_BR explicitamente para o nosso setup.
   language: pt_BR
   # 认证配置
   auth:
