@@ -19,10 +19,18 @@ spec:
         {{- include "xiaozhi.selectorLabels" (dict "ctx" . "component" "mysql") | nindent 8 }}
     spec:
       {{- include "xiaozhi.imagePullSecrets" . | nindent 6 }}
+      {{- with .Values.mysql.securityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: mysql
           image: "{{ .Values.mysql.image.repository }}:{{ .Values.mysql.image.tag }}"
           imagePullPolicy: {{ .Values.mysql.image.pullPolicy }}
+          {{- with .Values.mysql.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           args:
             - --character-set-server=utf8mb4
             - --collation-server=utf8mb4_unicode_ci

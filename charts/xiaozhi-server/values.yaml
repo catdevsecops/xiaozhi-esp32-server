@@ -59,6 +59,21 @@ server:
   securityContext:
     seccompProfile:
       type: Unconfined
+  # -- Container-level securityContext for the main server container. Defaults
+  #    are hardening that does NOT depend on the image's UID (always safe).
+  #    runAsNonRoot/runAsUser are intentionally NOT set by default because the
+  #    upstream server image has not been validated to run as non-root and the
+  #    data/model PVs must stay writable — enabling them blindly risks
+  #    CrashLoopBackOff. To go fully non-root: set runAsNonRoot: true +
+  #    runAsUser/runAsGroup to a UID the image and the PVs allow, and set a
+  #    matching fsGroup under securityContext above.
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
   # -- Config directory (/opt/xiaozhi-esp32-server/data) persistence.
   persistence:
     data:
@@ -198,6 +213,18 @@ web:
     type: ClusterIP
     # Control console (智控台) port.
     port: 8002
+  # -- Pod-level securityContext for the web/manager-api deployment.
+  securityContext: {}
+  # -- Container-level securityContext. UID-independent hardening by default;
+  #    runAsNonRoot/runAsUser are left unset because the upstream web image is
+  #    not validated to run as non-root (it writes /uploadfile).
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
   resources:
     requests:
       cpu: 250m
@@ -264,6 +291,21 @@ mysql:
   initArgs: "--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci"
   service:
     port: 3306
+  # -- Pod-level securityContext. The official mysql:8.x image runs as the
+  #    `mysql` user (UID/GID 999); fsGroup 999 keeps the data PV writable.
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  # -- Container-level hardening (UID-independent).
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
   resources:
     requests:
       cpu: 250m
@@ -294,6 +336,21 @@ redis:
   password: ""
   service:
     port: 6379
+  # -- Pod-level securityContext. The official redis:8.x image runs as the
+  #    `redis` user (UID/GID 999); fsGroup 999 keeps any persistence PV writable.
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  # -- Container-level hardening (UID-independent).
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
   resources:
     requests:
       cpu: 100m
