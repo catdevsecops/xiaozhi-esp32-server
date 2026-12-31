@@ -27,6 +27,10 @@ server:
   vision_explain: http://你的ip或者域名:端口号/mcp/vision/explain
   # OTA返回信息时区偏移量
   timezone_offset: +8
+  # Idioma do servidor para conteúdo gerado localmente (ex.: resumo de memória).
+  # Pode ser sobrescrito pela variável de ambiente SERVER_LANGUAGE (tem precedência).
+  # Valores suportados: pt_BR (padrão), en. Idioma desconhecido cai no padrão.
+  language: pt_BR
   # 认证配置
   auth:
     # 是否启用认证

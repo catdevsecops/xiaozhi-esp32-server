@@ -6,6 +6,10 @@
 global:
   # -- Timezone injected as TZ env var into every container.
   timezone: Asia/Shanghai
+  # -- Server language for locally generated content (e.g. memory summaries),
+  #    injected as the SERVER_LANGUAGE env var into the server container.
+  #    Supported: pt_BR (default) | en. Empty "" leaves the image/config default.
+  language: pt_BR
   # -- Image pull secrets used by every component (list of {name: ...}).
   imagePullSecrets: []
 
